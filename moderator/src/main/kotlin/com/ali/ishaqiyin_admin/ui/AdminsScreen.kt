@@ -253,7 +253,7 @@ private fun PendingOwnerCodeCards() {
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        codes.forEach { pending ->
+        codes.filter { it.expiresAtMs > now }.forEach { pending ->
             val remaining = (pending.expiresAtMs - now).coerceAtLeast(0)
             val minutes = (remaining / 60_000).coerceIn(0, 99)
             val seconds = ((remaining / 1000) % 60).coerceIn(0, 59)
@@ -316,7 +316,7 @@ private fun PendingOwnerCodeCards() {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
                             onClick = {
-                                copyToClipboard(context, pending.code)
+                                copyToClipboard(context, pending.code, sensitive = true)
                                 snack("تم نسخ الرمز.")
                             },
                         ) {
@@ -401,7 +401,13 @@ private fun AccountFooter() {
 private const val PRIVACY_POLICY_URL =
     "https://minbar-adkassahk.vercel.app/admin-privacy"
 
-private fun copyToClipboard(context: Context, text: String) {
+private fun copyToClipboard(context: Context, text: String, sensitive: Boolean = false) {
     val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    manager.setPrimaryClip(ClipData.newPlainText("code", text))
+    val clip = ClipData.newPlainText(if (sensitive) "رمز الاعتماد" else "رابط", text)
+    if (sensitive) {
+        clip.description.extras = android.os.PersistableBundle().apply {
+            putBoolean("android.content.extra.IS_SENSITIVE", true)
+        }
+    }
+    manager.setPrimaryClip(clip)
 }

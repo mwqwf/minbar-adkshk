@@ -133,7 +133,6 @@ import com.ali.ishaqiyin_admin.ui.arabicCount
 import com.ali.ishaqiyin_admin.util.PickedFile
 import com.ali.ishaqiyin_admin.util.openExternalUri
 import com.ali.ishaqiyin_admin.util.pickedFileFrom
-import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File

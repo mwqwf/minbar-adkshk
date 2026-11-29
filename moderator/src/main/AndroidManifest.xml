@@ -49,6 +49,22 @@
     <application>
         <activity android:name=".MainActivity" android:exported="false"
             android:theme="@style/Theme.MinbarAdmin" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ModeratorShareActivity" android:exported="true" android:enabled="false"
+            android:excludeFromRecents="true" android:label="@string/moderator_share_label"
+            android:theme="@style/Theme.MinbarAdmin">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="audio/*" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity>
         <!-- شاشة قصّ الصور: تتطلّب سمة AppCompat (بلاها تنهار فور فتحها)،
              وبشريط علويّ (لا NoActionBar) لأنّ زرّ «تم» يسكن قائمة الشريط —
              بلا شريط لا يظهر أيّ زرّ إتمام إطلاقاً. -->

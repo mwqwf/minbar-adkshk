@@ -19,9 +19,11 @@ import com.ali.ishaqiyin_admin.ui.MinbarAdminTheme
 import com.ali.ishaqiyin_admin.ui.NotificationRoute
 import com.ali.ishaqiyin_admin.ui.ShareIntake
 import com.ali.ishaqiyin_admin.util.sharedAudioFromIo
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.ensureActive
 
-class MainActivity : ComponentActivity() {
+open class MainActivity : ComponentActivity() {
+    val sharedLaunch: Boolean get() = this is ModeratorShareActivity
+    private var inbound: Intent? = null
     private val notificationPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { /* رفض الإذن لا يعطّل اللوحة — الإشعارات وحدها تتأثّر. */ }
@@ -51,11 +53,8 @@ class MainActivity : ComponentActivity() {
         val freshLaunch = savedInstanceState == null &&
             ((intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0
         if (freshLaunch) {
-            captureShare(intent)
-            captureNotification(intent)
+            if (sharedLaunch) inbound = intent else captureNotification(intent)
         }
-        // طلب الإذن مرّة لكلّ إطلاق لا مع كلّ تدوير للشاشة.
-        if (savedInstanceState == null) requestNotificationPermission()
         setContent {
             MinbarAdminTheme {
                 // كامل اللوحة من اليمين لليسار (نظير Directionality في الأصل).
@@ -69,10 +68,24 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        captureShare(intent)
-        // ⚠️ إلزاميّ: الإشعار يصل والتطبيق مفتوح أصلاً في أغلب الأحيان،
-        // وبلا هذا السطر لا يُوجَّه إلّا الفتح من إقلاع بارد.
-        captureNotification(intent)
+        if (sharedLaunch) inbound = intent else captureNotification(intent)
+    }
+
+    suspend fun acceptVerifiedLaunch() {
+        val request = inbound
+        inbound = null
+        if (request != null) {
+            if (request.action == Intent.ACTION_SEND && request.type == "text/plain") {
+                val text = runCatching { request.getStringExtra(Intent.EXTRA_TEXT) }.getOrNull()
+                if (text != null && text.isNotBlank() && text.length <= 100_000) {
+                    com.ali.ishaqiyin_admin.ui.TranscriptIntake.set(text, emptyList())
+                }
+            } else {
+                val files = runCatching { sharedAudioFromIo(request) }.getOrDefault(emptyList())
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                ShareIntake.add(files)
+            }
+        }
     }
 
     /**
@@ -94,31 +107,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun captureShare(intent: Intent?) {
-        // استخراج الملفّات يستعلم `contentResolver` (اسم وحجم) — كان على الخيط
-        // الرئيسي. تُنسخ النيّة قبل مسح `EXTRA_STREAM` أدناه ثم تُقرأ على IO.
-        intent?.let { Intent(it) }?.let { snapshot ->
-            lifecycleScope.launch { ShareIntake.add(sharedAudioFromIo(snapshot)) }
-        }
-        // ⚠️ النيّة تُحفظ مع النشاط: بلا مسح `EXTRA_STREAM` كان كلّ تدوير للشاشة
-        // يعيد إدراج الملفّات نفسها (تعود ورقة الوجهات بعد إغلاقها أو استهلاكها).
-        runCatching { intent?.removeExtra(Intent.EXTRA_STREAM) }
-        // نصّ مشارَك من تطبيق خارجي: وجهته الوحيدة «النص المشروح» — يفتح
-        // اختيار الدرس مباشرة (الملفات تمرّ بورقة الوجهات كالسابق).
-        if (intent?.action == Intent.ACTION_SEND &&
-            intent.type.orEmpty().startsWith("text/")
-        ) {
-            val text = runCatching {
-                intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
-            }.getOrDefault("")
-            if (text.isNotBlank()) {
-                runCatching { intent.removeExtra(Intent.EXTRA_TEXT) }
-                com.ali.ishaqiyin_admin.ui.TranscriptIntake.set(text.trim(), emptyList())
-            }
-        }
-    }
-
-    private fun requestNotificationPermission() {
+    fun requestNotificationPermission() {
         if (
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
@@ -128,3 +117,5 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
+
+class ModeratorShareActivity : MainActivity()

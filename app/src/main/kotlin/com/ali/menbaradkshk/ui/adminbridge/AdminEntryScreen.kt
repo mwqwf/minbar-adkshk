@@ -158,6 +158,7 @@ internal fun AdminEntryScreen(
         scope.launch {
             try {
                 withContext(NonCancellable + Dispatchers.IO) { vault.clear() }
+                enableModeratorSharing(ctx, false)
                 ctx.getSharedPreferences("moderator_workspace", 0).edit()
                     .remove("binding").remove("email").remove("owner").apply()
                 logoutFailed = false

@@ -2,7 +2,6 @@ package com.ali.ishaqiyin_admin.data
 
 import android.content.Context
 import com.ali.ishaqiyin_admin.BuildConfig
-import kotlinx.coroutines.tasks.await
 
 /**
  * 🔔 تذكير تحديث **لوحة الإدارة نفسها** — نظير الآليّة العاملة في التطبيق

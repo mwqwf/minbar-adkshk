@@ -62,37 +62,13 @@ dependencies {
     // قصّ صور صفحات الكتاب في محرر «النص المشروح».
     implementation("com.vanniktech:android-image-cropper:4.6.0")
 
-    val firebaseBom = platform("com.google.firebase:firebase-bom:34.16.0")
-    implementation(firebaseBom)
-    // ⛔ Firebase Auth وحده يبقى في هذه النسخة الانتقالية (لتبديل الجلسات
-    // القائمة صامتاً إلى «جلسة منبر»). لا FCM ولا App Check منذ ٢٠٢٢/١.٨.٠:
-    // تنبيهات المشرفين تُستطلع من `/admin/alerts` بعامل دوريّ.
-    implementation("com.google.firebase:firebase-auth")
-    // ⚓ تثبيت نسخ Play Services التي كانت تصل عبر firebase-messaging: بعد حذفه
-    // تطلب credentials-play-services-auth نسخاً أقدم غير موجودة في كاش الجهاز
-    // (نتُ المالك ضعيف — قاعدة ٧)، والأحدث المثبَّت هنا هو ما كان يُشحن فعلاً.
-    constraints {
-        implementation("com.google.android.gms:play-services-base:18.9.0")
-        implementation("com.google.android.gms:play-services-basement:18.9.0")
-        implementation("com.google.android.gms:play-services-tasks:18.4.0")
-        implementation("com.google.firebase:firebase-appcheck-interop:17.1.0")
-        implementation("com.google.firebase:firebase-common:22.1.0")
-        implementation("com.google.firebase:firebase-components:19.0.0")
-        implementation("com.google.firebase:firebase-annotations:17.0.0")
-    }
-
-    // تسجيل الدخول بـ Google (بديل google_sign_in) عبر Credential Manager.
-    implementation("androidx.credentials:credentials:1.5.0")
-    implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
     implementation("androidx.exifinterface:exifinterface:1.3.7")
-    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
 
     // ⛔ لا WebRTC: المكالمات أُلغيت (2026-09-11) وبقيت مكتبتها تشحن
     //    `libjingle_peerconnection_so` ‏١١٫٥ م.ب لكل معالج بلا مستدعٍ واحد — حُذفت
     //    2026-09-12، ولم يبقَ في الحزمة إلا مكتبتان صغيرتان من AndroidX (١٧ ك.ب).
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2")
 
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 

@@ -125,7 +125,18 @@ fun Context.sharedAudioFrom(intent: Intent?): List<PickedFile> {
 
         else -> emptyList()
     }
-    return uris.map { pickedFileFrom(it) }
+    if (uris.size !in 1..50 || intent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION == 0) return emptyList()
+    val checked = uris.all { uri ->
+        val authority = uri.authority.orEmpty()
+        uri.scheme == "content" && uri.toString().length <= 8192 &&
+            authority.matches(Regex("[A-Za-z0-9._-]{1,253}")) &&
+            !authority.equals(packageName, ignoreCase = true) && !authority.startsWith("$packageName.", ignoreCase = true) &&
+            packageManager.resolveContentProvider(authority, 0)?.packageName != packageName &&
+            checkUriPermission(uri, android.os.Process.myPid(), android.os.Process.myUid(),
+                Intent.FLAG_GRANT_READ_URI_PERMISSION) == android.content.pm.PackageManager.PERMISSION_GRANTED &&
+            contentResolver.getType(uri)?.let { it.startsWith("audio/") || it.startsWith("image/") } == true
+    }
+    return if (checked) uris.map { pickedFileFrom(it) } else emptyList()
 }
 
 /** النسخة الآمنة: نفس الاستخراج لكن على [Dispatchers.IO] بعيداً عن خيط الواجهة. */

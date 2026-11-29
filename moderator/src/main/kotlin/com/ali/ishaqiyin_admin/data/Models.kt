@@ -1,6 +1,5 @@
 package com.ali.ishaqiyin_admin.data
 
-import com.google.firebase.Timestamp
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -24,7 +23,6 @@ fun int(v: Any?): Int = when (v) {
 /** يحوّل createdAt بأيّ صيغة (Timestamp/ISO/رقم) إلى ملّي ثانية للترتيب. */
 fun parseDateMs(v: Any?): Long = when (v) {
     null -> 0L
-    is Timestamp -> v.toDate().time
     is Date -> v.time
     is Number -> v.toLong()
     is String -> parseIsoMs(v)

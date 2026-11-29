@@ -5,4 +5,5 @@
     <string name="admin_alerts_channel_desc">مساهمات المستمعين ورموز الاعتماد ورسائل المستخدمين</string>
     <string name="admin_urgent_channel_name">تنبيهات الإدارة العاجلة</string>
     <string name="admin_urgent_channel_desc">طلبات النشر والدروس المشبوهة والتنبيهات الإدارية</string>
+    <string name="moderator_share_label">مشاركة مع لوحة منبر</string>
 </resources>

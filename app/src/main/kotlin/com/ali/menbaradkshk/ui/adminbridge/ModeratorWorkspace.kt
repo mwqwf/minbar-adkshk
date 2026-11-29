@@ -15,6 +15,15 @@ import com.ali.ishaqiyin_admin.data.AdminSession
 import com.ali.ishaqiyin_admin.ui.AdminApp
 import java.security.MessageDigest
 
+internal fun enableModeratorSharing(context: android.content.Context, enabled: Boolean) {
+    val component = android.content.ComponentName(context, com.ali.ishaqiyin_admin.ModeratorShareActivity::class.java)
+    val state = if (enabled) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+        else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+    if (context.packageManager.getComponentEnabledSetting(component) != state) {
+        context.packageManager.setComponentEnabledSetting(component, state, android.content.pm.PackageManager.DONT_KILL_APP)
+    }
+}
+
 internal fun installModeratorWorkspace(application: Application) {
     val settings = application.getSharedPreferences("moderator_workspace", 0)
     val vault = AdminTokenVault(application)
@@ -33,7 +42,7 @@ internal fun installModeratorWorkspace(application: Application) {
     if (settings.contains("binding")) ModeratorRuntime.start(application)
     ModeratorHost.gate = { activity ->
         val screens = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
-        AdminEntryScreen(onBack = activity::finish) { session, signOut ->
+        AdminEntryScreen(onBack = activity::finish, allowInteractiveSignIn = !activity.sharedLaunch) { session, signOut ->
             key(session) {
                 var ready by remember { mutableStateOf(false) }
                 LaunchedEffect(session) {
@@ -48,7 +57,13 @@ internal fun installModeratorWorkspace(application: Application) {
                         .putString("email", session.email)
                         .putBoolean("owner", session.role == AdminRole.Owner).apply()
                     ModeratorRuntime.start(application)
+                    enableModeratorSharing(activity, true)
                     ready = true
+                    activity.acceptVerifiedLaunch()
+                    if (!activity.sharedLaunch && !settings.getBoolean("askedNotifications", false)) {
+                        settings.edit().putBoolean("askedNotifications", true).apply()
+                        activity.requestNotificationPermission()
+                    }
                     com.ali.ishaqiyin_admin.data.AdminNotificationService.registerCurrentDevice(session.role == AdminRole.Owner)
                 }
                 DisposableEffect(session) {

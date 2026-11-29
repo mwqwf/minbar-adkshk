@@ -198,7 +198,7 @@ internal fun AdminEntryScreen(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("مسودة درس خاصة", style = MaterialTheme.typography.headlineSmall)
+            Text("مشاركة خاصة بالمشرفين", style = MaterialTheme.typography.headlineSmall)
             if (loading) {
                 CircularProgressIndicator()
                 Text("نتحقق من جلسة الإشراف. لم نفتح التسجيل.")
@@ -278,54 +278,54 @@ internal fun AdminEntryScreen(
                         }
                     }
                 }, enabled = resumed) { Text("إرسال طلب اعتماد إلى المالك") }
-            OutlinedTextField(
-                value = code,
-                onValueChange = { code = it.take(24) },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("رمز الاعتماد أو الدعوة") },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(
-                    capitalization = KeyboardCapitalization.Characters,
-                    autoCorrectEnabled = false,
-                    keyboardType = KeyboardType.Password,
-                ),
-            )
-            Button(
-                onClick = {
-                    val input = code.trim()
-                    code = ""
-                    busy = true
-                    message = null
-                    scope.launch {
-                        try {
-                            val token = if (input.matches(Regex("[0-9]{6}"))) {
-                                val result = AdminBridgeApi.send("POST", "/access/verify-code",
-                                    org.json.JSONObject().put("code", input), candidate).optString("result")
-                                if (result !in setOf("ok", "already_authorized")) {
-                                    message = "تعذّر اعتماد الرمز. تحقّق منه أو اطلب رمزًا جديدًا."
-                                    return@launch
+                OutlinedTextField(
+                    value = code,
+                    onValueChange = { code = it.take(24) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("رمز الاعتماد أو الدعوة") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Characters,
+                        autoCorrectEnabled = false,
+                        keyboardType = KeyboardType.Password,
+                    ),
+                )
+                Button(
+                    onClick = {
+                        val input = code.trim()
+                        code = ""
+                        busy = true
+                        message = null
+                        scope.launch {
+                            try {
+                                val token = if (input.matches(Regex("[0-9]{6}"))) {
+                                    val result = AdminBridgeApi.send("POST", "/access/verify-code",
+                                        org.json.JSONObject().put("code", input), candidate).optString("result")
+                                    if (result !in setOf("ok", "already_authorized")) {
+                                        message = "تعذّر اعتماد الرمز. تحقّق منه أو اطلب رمزًا جديدًا."
+                                        return@launch
+                                    }
+                                    AdminBridgeApi.exchangeIdentity(candidate)
+                                } else AdminBridgeApi.redeem(input, candidate)
+                                persistToken(token)
+                            } catch (cancel: CancellationException) {
+                                throw cancel
+                            } catch (error: AdminBridgeFailure) {
+                                message = when (error.statusCode) {
+                                    400, 401, 403 -> "الرمز غير صالح أو انتهت صلاحيته."
+                                    429 -> "محاولات كثيرة. انتظر قليلًا ثم أعد المحاولة."
+                                    else -> "تعذّر الدخول. أعد المحاولة أو اطلب رمزًا جديدًا."
                                 }
-                                AdminBridgeApi.exchangeIdentity(candidate)
-                            } else AdminBridgeApi.redeem(input, candidate)
-                            persistToken(token)
-                        } catch (cancel: CancellationException) {
-                            throw cancel
-                        } catch (error: AdminBridgeFailure) {
-                            message = when (error.statusCode) {
-                                400, 401, 403 -> "الرمز غير صالح أو انتهت صلاحيته."
-                                429 -> "محاولات كثيرة. انتظر قليلًا ثم أعد المحاولة."
-                                else -> "تعذّر الدخول. أعد المحاولة أو اطلب رمزًا جديدًا."
+                            } catch (_: Exception) {
+                                message = "تعذّر حفظ الدخول أو الاتصال. أعد المحاولة."
+                            } finally {
+                                busy = false
                             }
-                        } catch (_: Exception) {
-                            message = "تعذّر حفظ الدخول أو الاتصال. أعد المحاولة."
-                        } finally {
-                            busy = false
                         }
-                    }
-                },
-                enabled = resumed && (code.trim().matches(Regex("[0-9]{6}")) || normalizedAdminCode(code) != null),
-            ) { Text("تأكيد الرمز") }
+                    },
+                    enabled = resumed && (code.trim().matches(Regex("[0-9]{6}")) || normalizedAdminCode(code) != null),
+                ) { Text("تأكيد الرمز") }
             }
         }
         message?.let {

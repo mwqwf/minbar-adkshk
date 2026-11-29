@@ -32,3 +32,5 @@ case "$FG" in
   *"$PKG"*) echo "✅ أقلع وبقي في المقدّمة ٤٥ ثانية بلا انهيارٍ ولا تجمّد." ;;
   *) echo "⛔ التطبيق ليس في المقدّمة بعد ٤٥ ثانية"; exit 1 ;;
 esac
+
+python3 .github/scripts/moderator-entry-smoke.py

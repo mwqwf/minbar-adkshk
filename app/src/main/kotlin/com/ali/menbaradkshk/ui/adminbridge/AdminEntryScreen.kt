@@ -303,7 +303,8 @@ internal fun AdminEntryScreen(
                                     val result = AdminBridgeApi.send("POST", "/access/verify-code",
                                         org.json.JSONObject().put("code", input), candidate).optString("result")
                                     if (result !in setOf("ok", "already_authorized")) {
-                                        message = "تعذّر اعتماد الرمز. تحقّق منه أو اطلب رمزًا جديدًا."
+                                        message = if (result == "blocked") "هذا الحساب موقوف. راجع المالك."
+                                        else "تعذّر اعتماد الرمز. تحقّق منه أو اطلب رمزًا جديدًا."
                                         return@launch
                                     }
                                     AdminBridgeApi.exchangeIdentity(candidate)

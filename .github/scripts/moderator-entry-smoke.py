@@ -43,6 +43,11 @@ def tap(box):
 def lookup(label, scroll=False):
     for _ in range(8):
         tree = hierarchy()
+        if find(tree, "Pixel Launcher isn't responding"):
+            close_launcher = find(tree, "Close app")
+            if close_launcher:
+                tap(close_launcher)
+                continue
         for overlay in ("تخط", "لاحقاً", "متابعة الآن"):
             dismiss = find(tree, overlay)
             if dismiss:
@@ -60,7 +65,8 @@ def lookup(label, scroll=False):
                     x = (x1 + x2) // 2
                     adb("shell", "input", "swipe", x, (y1 + 3*y2)//4, x, (3*y1 + y2)//4, 280)
         time.sleep(0.4)
-    raise AssertionError("لم يظهر عنصر الواجهة " + label)
+    visible = [node.get("text") or node.get("content-desc") for node in tree.iter("node")]
+    raise AssertionError(f"لم يظهر {label}. العناصر الظاهرة: {[item for item in visible if item][:45]}")
 
 
 tree, library = lookup("المكتبة")
@@ -68,6 +74,7 @@ assert find(tree, "قوائمي") is None
 tap(library)
 for label in ("المفضّلة", "السجل", "قوائم التشغيل"):
     lookup(label)
+tap(lookup("الرئيسية")[1])
 tap(lookup("الإعدادات")[1])
 tap(lookup("تسجيل الدخول كمشرف", scroll=True)[1])
 tree, _ = lookup("المتابعة بحساب Google")

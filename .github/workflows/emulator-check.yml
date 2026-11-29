@@ -20,6 +20,9 @@ on:
     paths:
       - "app/src/**"
       - "app/build.gradle.kts"
+      - "moderator/**"
+      - ".github/scripts/emulator-smoke.sh"
+      - ".github/workflows/emulator-check.yml"
 permissions:
   contents: read
 jobs:
@@ -35,7 +38,7 @@ jobs:
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
       - name: بناء نسخة التصحيح
-        run: chmod +x gradlew && ./gradlew :app:assembleDebug --no-daemon
+        run: chmod +x gradlew && ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
       - name: تمكين تسريع KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \

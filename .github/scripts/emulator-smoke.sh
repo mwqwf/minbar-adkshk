@@ -33,4 +33,7 @@ case "$FG" in
   *) echo "⛔ التطبيق ليس في المقدّمة بعد ٤٥ ثانية"; exit 1 ;;
 esac
 
-python3 .github/scripts/moderator-entry-smoke.py
+adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+report=$(adb shell am instrument -w -r -e class com.ali.menbaradkshk.ModeratorEntryTest     "$PKG.test/androidx.test.runner.AndroidJUnitRunner")
+echo "$report"
+grep -Fq 'OK (1 test)' <<< "$report"

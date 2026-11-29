@@ -158,6 +158,8 @@ internal fun AdminEntryScreen(
         scope.launch {
             try {
                 withContext(NonCancellable + Dispatchers.IO) { vault.clear() }
+                ctx.getSharedPreferences("moderator_workspace", 0).edit()
+                    .remove("binding").remove("email").remove("owner").apply()
                 logoutFailed = false
                 pendingToken = null
                 unlockedToken = null

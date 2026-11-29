@@ -90,8 +90,10 @@ class LessonUploadWorker(
      * لذلك يُلَفّ جسد العمل كلّه، وأيّ عطل يهرب يعود بـ`retry` لا بـ`failure`.
      */
     override suspend fun doWork(): Result {
+        val account = inputData.getString("account") ?: return Result.success()
+        if (account != AdminSession.accountKey() || AdminSession.token == null) return Result.success()
         return try {
-            runQueue()
+            kotlinx.coroutines.withContext(AdminSession.WorkAccount(account)) { runQueue() }
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (t: Throwable) {
@@ -887,6 +889,7 @@ class LessonUploadWorker(
 
         private fun request(): OneTimeWorkRequest =
             OneTimeWorkRequestBuilder<LessonUploadWorker>()
+                .setInputData(androidx.work.workDataOf("account" to AdminSession.accountKey()))
                 .setConstraints(
                     Constraints.Builder()
                         .setRequiredNetworkType(NetworkType.CONNECTED)

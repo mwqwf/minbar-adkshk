@@ -21,7 +21,7 @@ import kotlinx.coroutines.tasks.await
 class AdminAppConfigRepository private constructor(context: Context) {
 
     private val app = context.applicationContext
-    private val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private val prefs = app.getSharedPreferences(com.ali.ishaqiyin_admin.data.AdminSession.scopedName(PREFS), Context.MODE_PRIVATE)
 
     sealed interface Status {
         data object None : Status

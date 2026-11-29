@@ -37,7 +37,13 @@ object MinbarAdminApi {
      * Firebase القائم للنسخ التي لم تنتقل بعد. انظر [com.ali.ishaqiyin_admin.data.AdminSession].
      */
     private suspend fun bearer(): String {
-        com.ali.ishaqiyin_admin.data.AdminSession.token?.let { return "Bearer $it" }
+        coroutineContext.ensureActive()
+        val work = coroutineContext[com.ali.ishaqiyin_admin.data.AdminSession.WorkAccount]
+        val token = com.ali.ishaqiyin_admin.data.AdminSession.token
+        if (work != null && work.id != com.ali.ishaqiyin_admin.data.AdminSession.accountKey()) {
+            throw ApiException(401, "تغيّر حساب طابور الرفع.")
+        }
+        if (token != null) return "Bearer $token"
         throw ApiException(401, "انتهت جلسة الإشراف.")
     }
 

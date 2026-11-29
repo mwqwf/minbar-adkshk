@@ -28,7 +28,7 @@ object AppPrefs {
     }
 
     private val prefs: SharedPreferences
-        get() = appContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        get() = appContext.getSharedPreferences(com.ali.ishaqiyin_admin.data.AdminSession.scopedName(FILE), Context.MODE_PRIVATE)
 
     /** مجلّد وسائط الدردشة المخزَّنة على الجهاز. */
     val context: Context get() = appContext

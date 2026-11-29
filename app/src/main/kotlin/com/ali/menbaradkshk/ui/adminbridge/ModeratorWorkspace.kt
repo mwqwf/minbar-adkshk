@@ -21,6 +21,7 @@ internal fun installModeratorWorkspace(application: Application) {
     fun fingerprint(token: String) = MessageDigest.getInstance("SHA-256")
         .digest(token.toByteArray()).joinToString("") { "%02x".format(it) }
 
+    AdminSession.accountKey = { settings.getString("account", "").orEmpty() }
     AdminSession.readToken = {
         runCatching { vault.read() }.getOrNull()?.takeIf { fingerprint(it) == settings.getString("binding", null) }
     }
@@ -31,24 +32,33 @@ internal fun installModeratorWorkspace(application: Application) {
     AdminSession.logout = {}
     if (settings.contains("binding")) ModeratorRuntime.start(application)
     ModeratorHost.gate = { activity ->
+        val screens = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
         AdminEntryScreen(onBack = activity::finish) { session, signOut ->
             key(session) {
                 var ready by remember { mutableStateOf(false) }
                 LaunchedEffect(session) {
-                    settings.edit().putString("binding", session.tokenFingerprint())
+                    val previous = AdminSession.accountKey()
+                    if (previous.isNotEmpty() && previous != session.accountKey) {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            androidx.work.WorkManager.getInstance(application)
+                                .cancelUniqueWork(com.ali.ishaqiyin_admin.data.LessonUploadWorker.WORK_NAME).result.get()
+                        }
+                    }
+                    settings.edit().putString("account", session.accountKey).putString("binding", session.tokenFingerprint())
                         .putString("email", session.email)
                         .putBoolean("owner", session.role == AdminRole.Owner).apply()
                     ModeratorRuntime.start(application)
                     ready = true
+                    com.ali.ishaqiyin_admin.data.AdminNotificationService.registerCurrentDevice(session.role == AdminRole.Owner)
                 }
                 DisposableEffect(session) {
                     AdminSession.logout = {
-                        settings.edit().clear().apply()
+                        settings.edit().remove("email").remove("binding").remove("owner").apply()
                         signOut()
                     }
                     onDispose { AdminSession.logout = {} }
                 }
-                if (ready) AdminApp(session.role == AdminRole.Owner)
+                if (ready) screens.SaveableStateProvider(session.accountKey + session.role.name) { AdminApp(session.role == AdminRole.Owner) }
             }
         }
     }

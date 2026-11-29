@@ -488,10 +488,10 @@ object UploadQueue {
     }
 
     private fun prefs() = AppPrefs.context
-        .getSharedPreferences("minbar_admin_prefs", Context.MODE_PRIVATE)
+        .getSharedPreferences(com.ali.ishaqiyin_admin.data.AdminSession.scopedName("minbar_admin_prefs"), Context.MODE_PRIVATE)
 
     private fun queuePrefs() = AppPrefs.context
-        .getSharedPreferences(QUEUE_FILE, Context.MODE_PRIVATE)
+        .getSharedPreferences(com.ali.ishaqiyin_admin.data.AdminSession.scopedName(QUEUE_FILE), Context.MODE_PRIVATE)
 
     /** ترحيل لمرّة واحدة: طابور محفوظ بنسخة سابقة داخل التفضيلات العامّة. */
     private fun migrateQueueFile() {
@@ -660,7 +660,7 @@ object UploadQueue {
 
     /** مجلّد النسخ الدائم (files لا cache — النظام لا يمسحه تحت الضغط). */
     private fun queueDir(): File =
-        File(AppPrefs.context.filesDir, DIR).apply { mkdirs() }
+        File(AppPrefs.context.filesDir, AdminSession.scopedName(DIR)).apply { mkdirs() }
 
     /**
      * ينسخ الملفّ المختار إلى تخزين التطبيق ثم يُدرجه في الطابور.

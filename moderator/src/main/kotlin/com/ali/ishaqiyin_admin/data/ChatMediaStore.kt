@@ -87,7 +87,7 @@ object ChatMediaStore {
     fun keyOf(att: ChatAttachment): String = att.path.ifEmpty { att.url }
 
     private fun mediaDir(): File {
-        val dir = File(AppPrefs.context.filesDir, "chat_media")
+        val dir = File(AppPrefs.context.filesDir, AdminSession.scopedName("chat_media"))
         if (!dir.exists()) dir.mkdirs()
         return dir
     }

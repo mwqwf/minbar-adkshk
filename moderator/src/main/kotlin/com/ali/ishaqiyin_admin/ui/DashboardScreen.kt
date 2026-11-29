@@ -190,7 +190,7 @@ private data class DashboardCounts(
 private const val COUNTS_PREFS = "dashboard_counts_v1"
 
 private fun loadCounts(context: Context): DashboardCounts {
-    val p = context.getSharedPreferences(COUNTS_PREFS, Context.MODE_PRIVATE)
+    val p = context.getSharedPreferences(com.ali.ishaqiyin_admin.data.AdminSession.scopedName(COUNTS_PREFS), Context.MODE_PRIVATE)
     return DashboardCounts(
         categories = p.getInt("categories", 0),
         subcategories = p.getInt("subcategories", 0),
@@ -199,7 +199,7 @@ private fun loadCounts(context: Context): DashboardCounts {
 }
 
 private fun saveCounts(context: Context, counts: DashboardCounts) {
-    context.getSharedPreferences(COUNTS_PREFS, Context.MODE_PRIVATE).edit()
+    context.getSharedPreferences(com.ali.ishaqiyin_admin.data.AdminSession.scopedName(COUNTS_PREFS), Context.MODE_PRIVATE).edit()
         .putInt("categories", counts.categories)
         .putInt("subcategories", counts.subcategories)
         .putInt("lessons", counts.lessons)

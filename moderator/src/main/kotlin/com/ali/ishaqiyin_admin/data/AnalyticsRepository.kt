@@ -85,7 +85,7 @@ object AnalyticsRepository {
 
 
     fun loadCache(context: Context): AnalyticsSnapshot? = runCatching {
-        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val raw = context.getSharedPreferences(com.ali.ishaqiyin_admin.data.AdminSession.scopedName(PREFS), Context.MODE_PRIVATE)
             .getString(KEY, null) ?: return null
         val o = JSONObject(raw)
         AnalyticsSnapshot(
@@ -130,7 +130,7 @@ object AnalyticsRepository {
             )
             .put("savedAtMs", s.savedAtMs)
             .put("lastUpdatedMs", s.lastUpdatedMs)
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        context.getSharedPreferences(com.ali.ishaqiyin_admin.data.AdminSession.scopedName(PREFS), Context.MODE_PRIVATE)
             .edit().putString(KEY, o.toString()).apply()
     }
 

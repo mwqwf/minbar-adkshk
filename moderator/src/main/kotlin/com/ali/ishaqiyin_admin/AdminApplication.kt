@@ -17,10 +17,22 @@ import com.ali.ishaqiyin_admin.data.NetworkMonitor
 
 object ModeratorRuntime {
     private var started = false
+    private var account = ""
 
     @Synchronized
     fun start(application: Application) {
-        if (started) return
+        val current = com.ali.ishaqiyin_admin.data.AdminSession.accountKey()
+        if (current.isBlank()) return
+        if (started) {
+            if (current != account) {
+                com.ali.ishaqiyin_admin.data.AdminRepository.invalidateSectionsCache()
+                UploadQueue.init(application)
+                account = current
+                if (!UploadQueue.isEmpty()) LessonUploadWorker.kick(application)
+            }
+            return
+        }
+        account = current
         with(application) {
             AppPrefs.init(this)
 
@@ -64,7 +76,7 @@ object ModeratorRuntime {
      */
     private fun Application.watchForegroundReturns() {
         registerActivityLifecycleCallbacks(
-            object : ActivityLifecycleCallbacks {
+            object : Application.ActivityLifecycleCallbacks {
                 private var visible = 0
 
                 override fun onActivityStarted(activity: Activity) {

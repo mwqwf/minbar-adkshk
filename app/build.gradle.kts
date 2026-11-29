@@ -58,7 +58,8 @@ val canonicalAppLabel = "منبر ادكصهك"
 // Separate the .dev and Play-signed applications; no implicit publication or provisioning.
 fun adminGoogleWebClientId(buildType: String): String {
     val name = "MINBAR_ADMIN_GOOGLE_WEB_CLIENT_ID_" + buildType.uppercase(Locale.ROOT)
-    val id = providers.gradleProperty(name).orElse(providers.environmentVariable(name)).orElse("").get().trim()
+    val id = providers.gradleProperty(name).orElse(providers.environmentVariable(name))
+        .orElse("502388954405-gak0aso996p37run9ohovjbinv31r3vk.apps.googleusercontent.com").get().trim()
     require(id.isEmpty() || id.matches(Regex("[0-9]+-[A-Za-z0-9_-]+\\.apps\\.googleusercontent\\.com"))) {
         "Invalid Google Web OAuth client ID for Minbar " + buildType
     }
@@ -392,6 +393,7 @@ kotlin {
 }
 
 dependencies {
+    implementation(project(":moderator"))
     val composeBom = platform("androidx.compose:compose-bom:2026.06.00")
     implementation(composeBom)
     androidTestImplementation(composeBom)

@@ -34,7 +34,6 @@ sealed interface Route {
     data object Home : Route
     data object Library : Route
     data object Adhkar : Route
-    data object MyLists : Route
     data object Quran : Route
 
     /// «تنزيلاتي» لم تعد تبويباً سفلياً — انتقلت إلى الإجراءات السريعة في
@@ -42,9 +41,8 @@ sealed interface Route {
     /// ومن الإشعارات ومن الإعدادات، ويعرض الشاشة نفسها كاملة بلا نقصان.
     data object Downloads : Route
 
-    /// المفضّلة لم تعد تبويباً مستقلاً — صارت تبويباً داخل «قوائمي». يبقى
-    /// المسار قائماً لأن مداخل قديمة تشير إليه (الإعدادات، روابط، الشريط)،
-    /// وفتحه يفتح «قوائمي» على تبويب المفضّلة مباشرةً.
+    data object History : Route
+    data object Playlists : Route
     data object Favorites : Route
 
     // شاشات تُفتح فوق التبويبات.

@@ -299,6 +299,10 @@ internal fun MinbarAdminRoute(onBack: () -> Unit) {
                             Text("متابعة مسودة النص المعلّقة")
                         }
                     }
+                    TextButton(onClick = {
+                        context.startActivity(android.content.Intent(context,
+                            com.ali.ishaqiyin_admin.MainActivity::class.java))
+                    }) { Text("فتح لوحة الإدارة الكاملة") }
                     AdminAccessTools(
                         owner = session.canIssueInvites,
                         issueInvite = { email, name ->

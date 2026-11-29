@@ -56,6 +56,7 @@ class MinbarApplication : Application(), Configuration.Provider, SingletonImageL
         // عملية عامل دمج Opus الخاصة بالمشرف (:opusmerge) لا تحتاج شيئاً من تهيئة التطبيق:
         // لا مزامنة ولا WorkManager ولا تحميلات ولا كاش وسائط.
         if (isOpusMergeProcess()) return
+        com.ali.menbaradkshk.ui.adminbridge.installModeratorWorkspace(this)
         instanceOrNull = this
         createNotificationChannels()
         // 🔥 التسخين في الخلفية لا على الخيط الرئيسي (Play Vitals 2026-10-25):

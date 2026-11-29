@@ -46,8 +46,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSwipeToDismissBoxState
@@ -76,46 +74,8 @@ import kotlinx.coroutines.withContext
 import com.ali.menbaradkshk.util.lessonsCountLabel
 import com.ali.menbaradkshk.util.audiosCountLabel
 
-/// صفحة «قوائمي»: تجمع «المفضّلة» و«السجل» و«قوائم التشغيل».
-///
-/// المفضّلة كانت تبويباً مستقلاً في الشريط السفلي، فضُمّت هنا لأنها من جنس
-/// هذه الصفحة (ما جمعه المستخدم بنفسه)، وأُفسح مكانها لـ«الأذكار». وهي أوّل
-/// تبويب كي يجدها من اعتادها فوراً؛ ولم تفقد شيئاً من وظائفها.
-/// [initialTab] يجعل فتح مسار «المفضّلة» القديم يهبط عليها مباشرةً.
 @Composable
-fun MyListsScreen(vm: AppViewModel, playback: PlaybackUiState, initialTab: Int = 0) {
-    var tab by rememberSaveable(initialTab) { mutableIntStateOf(initialTab) }
-    Column(Modifier.fillMaxSize()) {
-        TabRow(selectedTabIndex = tab) {
-            Tab(
-                selected = tab == 0,
-                onClick = { tab = 0 },
-                icon = { Icon(Icons.Filled.Favorite, contentDescription = null) },
-                text = { Text("المفضّلة") },
-            )
-            Tab(
-                selected = tab == 1,
-                onClick = { tab = 1 },
-                icon = { Icon(Icons.Filled.History, contentDescription = null) },
-                text = { Text("السجل") },
-            )
-            Tab(
-                selected = tab == 2,
-                onClick = { tab = 2 },
-                icon = { Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = null) },
-                text = { Text("قوائم التشغيل") },
-            )
-        }
-        when (tab) {
-            0 -> FavoritesScreen(vm, playback)
-            1 -> HistoryTab(vm, playback)
-            else -> PlaylistsTab(vm)
-        }
-    }
-}
-
-@Composable
-private fun PlaylistsTab(vm: AppViewModel) {
+internal fun PlaylistsTab(vm: AppViewModel) {
     val revision by vm.store.revision.collectAsState()
     val playlists = remember(revision) { vm.store.playlists() }
     var createDialog by remember { mutableStateOf(false) }
@@ -265,7 +225,7 @@ private fun historyBucket(stampMs: Long, todayStartMs: Long): String = when {
 private const val DAY_MS = 24L * 60 * 60 * 1_000
 
 @Composable
-private fun HistoryTab(vm: AppViewModel, playback: PlaybackUiState) {
+internal fun HistoryTab(vm: AppViewModel, playback: PlaybackUiState) {
     val revision by vm.store.revision.collectAsState()
     val content by vm.content.state.collectAsState()
     // الإخفاء محليّ ولا يرفع `revision`، فيُحرّك إعادةَ التركيب عدّادٌ خاص.

@@ -15,7 +15,7 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "منبر ادكصهك"
-include(":app")
+include(":app", ":moderator")
 
 // 🎁 حزم أصول Play (المكتبة دون إنترنت): تُدرج فقط حين تكون مملوءة (CI عبر
 // tools/assetpack/fetch.py). محلياً بلا ملفات ⇒ الحزمة كما هي بلا حزم فارغة.

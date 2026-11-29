@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- minbar-api + اختيار الملفات يحتاجان الإنترنت -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- تنبيهات المالك والمشرفين على Android 13+ -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- التسجيل الصوتي المباشر داخل اللوحة والرسائل الصوتيّة في الدردشة -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- مواصلة رفع الدروس بعد مغادرة الشاشة أو إغلاق التطبيق -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- ⛔ أذونات المكالمات أُزيلت مع إلغائها (2026-09-12): لا
+         FOREGROUND_SERVICE_MICROPHONE ولا MODIFY_AUDIO_SETTINGS ولا
+         USE_FULL_SCREEN_INTENT — والأخير خاصّةً يطالب Play بإقرارٍ لتطبيقات
+         المكالمات والمنبّهات وحدها، فبقاؤه بلا استعمال خطرُ رفضٍ بلا فائدة.
+         (التسجيل الصوتيّ في ردود الدعم يكفيه RECORD_AUDIO أعلاه.) -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <!-- ⛔ 📸 لا أذونات صور هنا نهائياً (أُزيلت 2026-08-29 بعد أن أوقف
+         Play حفظ إصدار 2018 مطالباً بإقرار Photo and Video Permissions).
+         شريحة «آخر لقطة شاشة» تتدهور بصمت بلا إذن، وتبقى شريحة الحافظة
+         (إرفاق مباشر بلا معرض وبلا أي إذن) هي المسار المعتمد.
+         لا تُعِد أي إذن صور قبل ملء الإقرار في Play Console أولاً. -->
+    <!-- ⛔ لا تحذف هذه الكتلة: Play **يستنتج** عتاداً مطلوباً من الأذونات ما لم
+         نُصرّح بخلافه، فيُسقط من قائمة التوافق كل جهاز ينقصه ذلك العتاد.
+         `RECORD_AUDIO` تُوجب ميكروفوناً، و`USE_FINGERPRINT` (تدخل من مكتبة
+         الاعتماد لا من مانيفستنا) تُوجب حسّاس بصمة — وقد أسقطتا التوافق فعلاً
+         عن أجهزة المشرفين في 2026-08-23 حتى رفض Play الإصدار.
+         واللوحة لا تلزمها هذه الحسّاسات أصلاً: التسجيل والمكالمة ميزتان
+         اختياريّتان، والدخول ببريد Google لا ببصمة. فكلّها `required="false"`،
+         والكود يتحقّق من توفّرها عند الاستعمال لا قبله. -->
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <uses-feature android:name="android.hardware.fingerprint" android:required="false" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
+    <uses-feature android:name="android.hardware.location" android:required="false" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+    <uses-feature android:name="android.hardware.wifi" android:required="false" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.screen.portrait" android:required="false" />
+    <uses-feature android:name="android.hardware.screen.landscape" android:required="false" />
+
+    <application>
+        <activity android:name=".MainActivity" android:exported="false"
+            android:theme="@style/Theme.MinbarAdmin" android:windowSoftInputMode="adjustResize" />
+        <!-- شاشة قصّ الصور: تتطلّب سمة AppCompat (بلاها تنهار فور فتحها)،
+             وبشريط علويّ (لا NoActionBar) لأنّ زرّ «تم» يسكن قائمة الشريط —
+             بلا شريط لا يظهر أيّ زرّ إتمام إطلاقاً. -->
+        <activity
+            android:name="com.canhub.cropper.CropImageActivity"
+            android:exported="false"
+            android:theme="@style/Theme.AppCompat.DayNight"
+            tools:replace="android:theme,android:exported" />
+
+        <!-- رفع الدروس يستمرّ في الخلفية عبر WorkManager. -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
+
+    </application>
+
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SENDTO" />
+            <data android:scheme="mailto" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.DIAL" />
+            <data android:scheme="tel" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="*/*" />
+        </intent>
+    </queries>
+</manifest>

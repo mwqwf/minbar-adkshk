@@ -54,7 +54,7 @@ class AdminServerGrantTest {
         assertNull(owner.transcriptPublication())
     }
 
-    private fun grantOnly(json: JSONObject) = decodeAdminGrant(json)?.copy(accountKey = "")
+    private fun grantOnly(json: JSONObject) = decodeAdminGrant(json)?.copy(accountKey = "", email = "")
 
     @Test fun onlyServerBooleanCapabilityPlusOwnerEnablesInvites() {
         assertEquals(AdminGrant(AdminRole.Owner, false), grantOnly(response("owner")))

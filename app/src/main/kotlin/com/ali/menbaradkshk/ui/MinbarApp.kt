@@ -27,7 +27,6 @@ import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.HistoryEdu
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.MicExternalOn
 import androidx.compose.material.icons.filled.Menu
@@ -35,7 +34,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.AlertDialog
@@ -83,13 +81,10 @@ private data class RootTab(
     val selectedIcon: ImageVector,
 )
 
-/// الشريط السفلي خمسة تبويبات: «المفضّلة» اندمجت في «قوائمي» (صارت تبويباً
-/// داخلها)، وحلّت مكانها «الأذكار» — فبقي العدد كما هو ولم يُفقد شيء.
 private val rootTabs = listOf(
     RootTab(Route.Home, "الرئيسية", MihrabIcons.Outlined, MihrabIcons.Filled),
     RootTab(Route.Library, "المكتبة", Icons.AutoMirrored.Outlined.LibraryBooks, Icons.AutoMirrored.Filled.LibraryBooks),
     RootTab(Route.Adhkar, "الأذكار", Icons.Outlined.Star, Icons.Filled.Star),
-    RootTab(Route.MyLists, "قوائمي", Icons.Outlined.LibraryMusic, Icons.Filled.LibraryMusic),
     // «المصحف» حلّت محلّ «تنزيلاتي» في الشريط السفلي: المصحف يُفتح كل يوم
     // فيستحقّ مكاناً دائماً، والتنزيلات تُزار عند الحاجة فانتقلت إلى
     // الإجراءات السريعة في الرئيسية بلا فقدان أيّ وظيفة.
@@ -100,7 +95,6 @@ private val rootTabs = listOf(
 private fun routeStateKey(route: Route): String = when (route) {
     Route.Home -> "Home"
     Route.Library -> "Library"
-    Route.MyLists -> "MyLists"
     Route.Adhkar -> "Adhkar"
     is Route.AdhkarSection -> "AdhkarSection:${route.id}"
     Route.AdhkarReminders -> "AdhkarReminders"
@@ -109,6 +103,8 @@ private fun routeStateKey(route: Route): String = when (route) {
     Route.Downloads -> "Downloads"
     Route.Quran -> "Quran"
     is Route.QuranSurah -> "QuranSurah:${route.number}"
+    Route.History -> "History"
+    Route.Playlists -> "Playlists"
     Route.Favorites -> "Favorites"
     is Route.Category -> "Category:${route.id}"
     is Route.Subcategory -> "Subcategory:${route.id}"
@@ -537,7 +533,6 @@ fun MinbarApp(vm: AppViewModel, requestNotifications: () -> Unit) {
                 when (val current = route) {
                 Route.Home -> HomeScreen(vm, content, playback)
                 Route.Library -> LibraryScreen(vm, content)
-                Route.MyLists -> MyListsScreen(vm, playback)
                 Route.Adhkar -> AdhkarScreen(vm)
                 is Route.AdhkarSection -> AdhkarSectionScreen(vm, current.id)
                 Route.AdhkarReminders -> AdhkarRemindersScreen(vm, requestNotifications)
@@ -546,7 +541,9 @@ fun MinbarApp(vm: AppViewModel, requestNotifications: () -> Unit) {
                 Route.Downloads -> DownloadsScreen(vm)
                 Route.Quran -> QuranIndexScreen(vm)
                 is Route.QuranSurah -> QuranSurahScreen(vm, current.number, current.ayah, playback, openId = current.openId)
-                Route.Favorites -> MyListsScreen(vm, playback, initialTab = 0)
+                Route.History -> HistoryTab(vm, playback)
+                Route.Playlists -> PlaylistsTab(vm)
+                Route.Favorites -> FavoritesScreen(vm, playback)
                 is Route.Category -> CategoryScreen(vm, current.id, content)
                 is Route.Subcategory -> LessonsScreen(vm, current.id, playback)
                 is Route.Search -> SearchScreen(vm, current.initial, playback)
@@ -850,7 +847,6 @@ private fun QuranBookmarksAction(vm: AppViewModel) {
 private fun titleFor(route: Route, vm: AppViewModel, content: ContentState): String = when (route) {
     Route.Home -> "منبر ادكصهك"
     Route.Library -> "المكتبة"
-    Route.MyLists -> "قوائمي"
     Route.Adhkar -> "الأذكار"
     is Route.AdhkarSection -> com.ali.menbaradkshk.data.Adhkar.titleFor(route.id)
     Route.AdhkarReminders -> "تذكيرات الأذكار"
@@ -860,6 +856,8 @@ private fun titleFor(route: Route, vm: AppViewModel, content: ContentState): Str
     Route.Quran -> "المصحف الكامل"
     // اسم السورة نفسه عنواناً — أوضح من كلمة «المصحف» المكرَّرة.
     is Route.QuranSurah -> vm.quranSurahName(route.number)
+    Route.History -> "السجل"
+    Route.Playlists -> "قوائم التشغيل"
     Route.Favorites -> "المفضّلة"
     is Route.Category -> content.categoryById[route.id]?.name ?: "الأقسام"
     is Route.Subcategory -> content.subcategoryById[route.id]?.name ?: "الدروس"

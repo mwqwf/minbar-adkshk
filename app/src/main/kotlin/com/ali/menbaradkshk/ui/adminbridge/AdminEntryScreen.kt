@@ -69,6 +69,7 @@ internal fun AdminEntryScreen(
     var loading by remember { mutableStateOf(true) }
     var retryable by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    var identity by remember { mutableStateOf<String?>(null) }
     var code by remember { mutableStateOf("") }
 
     fun closeLease() {
@@ -212,7 +213,7 @@ internal fun AdminEntryScreen(
     ) {
         Text("دخول المشرفين", style = MaterialTheme.typography.headlineSmall)
         Text("هذه الصفحة خاصة بالمشرفين. لا يوجد تسجيل عام، ومالك التطبيق (المتفائل) وحده يمنح المشرفين الجدد رمز الدخول.")
-        Text("إذا كنت مشرفًا بالفعل، استخدم رمز ربط جهاز من جلستك الحالية. بعد الدخول يحتفظ التطبيق بجلستك ما دامت صالحة.")
+        Text("اختر حساب Google الذي تستخدمه للإشراف. عند التسجيل لأول مرة يمكنك إرسال طلب إلى المالك.")
         if (loading || busy) {
             CircularProgressIndicator()
         } else if (!blocked && !retryable && pendingToken == null) {
@@ -220,6 +221,8 @@ internal fun AdminEntryScreen(
                 OutlinedButton(
                     enabled = resumed && activity != null,
                     onClick = {
+                        identity = null
+                        code = ""
                         busy = true
                         message = null
                         scope.launch {
@@ -227,10 +230,13 @@ internal fun AdminEntryScreen(
                                 when (val result = signInExistingAdminWithGoogle(activity, googleWebClientId)) {
                                     is AdminGoogleResult.Issued -> persistToken(result.token)
                                     AdminGoogleResult.Cancelled -> Unit
-                                    AdminGoogleResult.NoAccount -> message = "لم يُعثر على حساب Google. استخدم رمز ربط جهاز إن أردت."
-                                    AdminGoogleResult.NotAuthorized -> message = "هذا الحساب غير مخوّل للإشراف. للمشرف الجديد، ارجع إلى المالك (المتفائل)."
-                                    AdminGoogleResult.Unavailable -> message = "تعذّر استخدام Google في هذه النسخة أو على هذا الجهاز. استخدم رمز ربط جهاز."
-                                    AdminGoogleResult.Retry -> message = "تعذّر إتمام الدخول. أعد المحاولة أو استخدم رمز ربط جهاز."
+                                    AdminGoogleResult.NoAccount -> message = "لم يُعثر على حساب Google."
+                                    is AdminGoogleResult.NeedsApproval -> {
+                                        identity = result.identity
+                                        message = "يمكنك الآن طلب الاعتماد أو إدخال رمز المالك لهذا الحساب."
+                                    }
+                                    AdminGoogleResult.Unavailable -> message = "تعذّر استخدام Google في هذه النسخة أو على هذا الجهاز."
+                                    AdminGoogleResult.Retry -> message = "تعذّر إتمام الدخول. أعد المحاولة أو"
                                 }
                             } catch (cancel: CancellationException) {
                                 throw cancel
@@ -241,15 +247,39 @@ internal fun AdminEntryScreen(
                             }
                         }
                     },
-                ) { Text("دخول المشرف الحالي بـ Google") }
+                ) { Text("المتابعة بحساب Google") }
             } else {
-                Text("الدخول بـ Google غير متاح في هذه النسخة. يمكن للمشرف الحالي استخدام رمز ربط جهاز.")
+                Text("الدخول بـ Google غير متاح في هذه النسخة.")
             }
+            val candidate = identity
+            if (candidate != null) {
+                OutlinedButton(onClick = {
+                    busy = true
+                    scope.launch {
+                        try {
+                            val result = AdminBridgeApi.send("POST", "/access/request-code",
+                                org.json.JSONObject(), candidate).optString("result")
+                            message = when (result) {
+                                "ok" -> "أُرسل الطلب إلى المالك. أدخل الرمز الذي يعطيه لك."
+                                "rate_limited" -> "لديك طلب حديث. انتظر رمز المالك."
+                                "already_authorized" -> "حسابك معتمد. تابع بحساب Google مجددًا."
+                                "blocked" -> "هذا الحساب موقوف. راجع المالك."
+                                else -> "تعذّر إرسال الطلب."
+                            }
+                        } catch (cancel: CancellationException) {
+                            throw cancel
+                        } catch (_: Exception) {
+                            message = "تعذّر إرسال الطلب. حاول تسجيل الدخول مجددًا."
+                        } finally {
+                            busy = false
+                        }
+                    }
+                }, enabled = resumed) { Text("إرسال طلب اعتماد إلى المالك") }
             OutlinedTextField(
                 value = code,
                 onValueChange = { code = it.take(24) },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("رمز الدخول أو ربط الجهاز") },
+                label = { Text("رمز الاعتماد أو الدعوة") },
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(
@@ -260,13 +290,21 @@ internal fun AdminEntryScreen(
             )
             Button(
                 onClick = {
-                    val input = normalizedAdminCode(code) ?: return@Button
+                    val input = code.trim()
                     code = ""
                     busy = true
                     message = null
                     scope.launch {
                         try {
-                            val token = AdminBridgeApi.redeem(input)
+                            val token = if (input.matches(Regex("[0-9]{6}"))) {
+                                val result = AdminBridgeApi.send("POST", "/access/verify-code",
+                                    org.json.JSONObject().put("code", input), candidate).optString("result")
+                                if (result !in setOf("ok", "already_authorized")) {
+                                    message = "تعذّر اعتماد الرمز. تحقّق منه أو اطلب رمزًا جديدًا."
+                                    return@launch
+                                }
+                                AdminBridgeApi.exchangeIdentity(candidate)
+                            } else AdminBridgeApi.redeem(input, candidate)
                             persistToken(token)
                         } catch (cancel: CancellationException) {
                             throw cancel
@@ -283,8 +321,9 @@ internal fun AdminEntryScreen(
                         }
                     }
                 },
-                enabled = resumed && normalizedAdminCode(code) != null,
-            ) { Text("تسجيل الدخول") }
+                enabled = resumed && (code.trim().matches(Regex("[0-9]{6}")) || normalizedAdminCode(code) != null),
+            ) { Text("تأكيد الرمز") }
+            }
         }
         message?.let {
             Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)

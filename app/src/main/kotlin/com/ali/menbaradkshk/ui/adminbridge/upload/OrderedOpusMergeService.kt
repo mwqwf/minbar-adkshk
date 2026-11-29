@@ -15,7 +15,6 @@ import android.util.Log
 import java.io.DataOutputStream
 import java.io.File
 import java.io.FileInputStream
-import java.nio.file.Files
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.concurrent.Executors
@@ -90,8 +89,11 @@ class OrderedOpusMergeService : Service() {
         generation: Long, reply: Messenger, output: ParcelFileDescriptor,
         selected: List<ParcelFileDescriptor>, lengths: LongArray, digests: List<String>,
     ) {
-        val scratch = Files.createTempDirectory(cacheDir.toPath(), "ordered-opus-").toFile()
+        val scratch = File(cacheDir, "ordered-opus-" + java.util.UUID.randomUUID())
+        var created = false
         try {
+            created = scratch.mkdir()
+            if (!created) throw java.io.IOException("Unable to create private merge directory")
             ParcelFileDescriptor.AutoCloseOutputStream(output).use { sink ->
                 reply.send(Message.obtain(null, wire.STARTED).apply {
                     data.putLong(wire.GENERATION, generation)
@@ -130,7 +132,7 @@ class OrderedOpusMergeService : Service() {
             Log.e(TAG, "merge refused", failure)
             terminator.execute(::endWorkerProcess)
         } finally {
-            scratch.deleteRecursively()
+            if (created) scratch.deleteRecursively()
         }
     }
 

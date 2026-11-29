@@ -182,10 +182,6 @@ internal class OrderedOpusMergeBinderPort(
         private val pipe: ParcelFileDescriptor, private val checkLive: () -> Unit,
     ) : InputStream() {
         private val fd = pipe.fileDescriptor
-        init {
-            val flags = Os.fcntlInt(fd, OsConstants.F_GETFL, 0)
-            Os.fcntlInt(fd, OsConstants.F_SETFL, flags or OsConstants.O_NONBLOCK)
-        }
         override fun read(): Int {
             val one = ByteArray(1)
             return if (read(one, 0, 1) < 0) -1 else one[0].toInt() and 255
@@ -200,6 +196,10 @@ internal class OrderedOpusMergeBinderPort(
             while (true) {
                 checkLive()
                 try {
+                    // This pipe has a single reader. After POLLIN or HUP, read cannot
+                    // wait for a competing reader. The timeout keeps cancellation bounded.
+                    if (Os.poll(arrayOf(descriptor), 50) == 0) continue
+                    checkLive()
                     val read = Os.read(fd, bytes, offset, length)
                     checkLive()
                     return if (read == 0) -1 else read
@@ -207,11 +207,7 @@ internal class OrderedOpusMergeBinderPort(
                     if (error.errno == OsConstants.EINTR) continue
                     if (error.errno != OsConstants.EAGAIN) throw IOException("Ordered worker pipe failed", error)
                 }
-                try {
-                    Os.poll(arrayOf(descriptor), 50)
-                } catch (error: ErrnoException) {
-                    if (error.errno != OsConstants.EINTR) throw IOException("Ordered worker poll failed", error)
-                }
+
             }
         }
         override fun close() = pipe.close()

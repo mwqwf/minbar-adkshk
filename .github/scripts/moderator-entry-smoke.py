@@ -24,7 +24,10 @@ def bounds(node):
 
 
 def find(tree, label):
-    for node in tree.iter("node"):
+    nodes = list(tree.iter("node"))
+    if label in ("المكتبة", "الرئيسية"):
+        nodes.sort(key=lambda node: bounds(node)[3] if len(bounds(node)) == 4 else 0, reverse=True)
+    for node in nodes:
         labels = [node.get(key, "") for key in ("text", "content-desc")]
         if any(normalized(label) == normalized(part)
                for value in labels for part in value.splitlines()):
@@ -71,7 +74,12 @@ def lookup(label, scroll=False):
 
 tree, library = lookup("المكتبة")
 assert find(tree, "قوائمي") is None
-tap(library)
+for _ in range(3):
+    tap(library)
+    tree = hierarchy()
+    if find(tree, "المفضّلة"):
+        break
+    library = find(tree, "المكتبة") or library
 for label in ("المفضّلة", "السجل", "قوائم التشغيل"):
     lookup(label)
 tap(lookup("الرئيسية")[1])

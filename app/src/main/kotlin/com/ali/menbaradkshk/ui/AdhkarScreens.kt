@@ -69,6 +69,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -213,12 +214,11 @@ fun AdhkarScreen(vm: AppViewModel) {
     // فكانت البطاقة تُهنّئ على مداومة منقطعة.
     val streak = remember(revision) { vm.store.adhkarStreakLive() }
 
+    var showSections by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    androidx.activity.compose.BackHandler(enabled = showSections) { showSections = false; query = "" }
     val sections = remember {
-        buildList {
-            add(Triple(Adhkar.MORNING_ID, "أذكار الصباح", "تُقال بعد الفجر إلى طلوع الشمس"))
-            add(Triple(Adhkar.EVENING_ID, "أذكار المساء", "تُقال بعد العصر إلى المغرب"))
-            Adhkar.groups.forEach { add(Triple(it.id, it.title, it.subtitle)) }
-        }
+        com.ali.menbaradkshk.data.WirdCatalog.groups.map { Triple(it.id, it.title, it.subtitle) }
     }
 
     // 🕒 «الأذكار تعرف وقتها»: الصفحة كانت تعرض الأقسام كلّها على حال واحدة
@@ -235,23 +235,23 @@ fun AdhkarScreen(vm: AppViewModel) {
     val timely = remember(hour) { timelyAdhkarFor(hour) }
 
     LazyColumn(contentPadding = PaddingValues(vertical = 10.dp)) {
-        if (timely != null) {
+        if (!showSections && timely != null) {
             item(key = "timely") {
-                val items = remember(timely.id) { Adhkar.itemsFor(timely.id) }
+                val items = remember(timely.id) { Adhkar.itemsFor("wird_" + timely.id) }
                 val totals = remember(timely.id) { items.map { it.repeat } }
-                val done = remember(revision, timely.id) { vm.store.adhkarCompleted(timely.id, totals) }
+                val done = remember(revision, timely.id) { vm.store.adhkarCompleted("wird_" + timely.id, totals) }
                 TimelyAdhkarCard(
                     title = timely.title,
                     reason = timely.reason,
                     icon = iconFor(timely.id),
                     done = done,
                     total = items.size,
-                    onOpen = { vm.open(Route.AdhkarSection(timely.id)) },
+                    onOpen = { vm.open(Route.AdhkarSection("wird_" + timely.id)) },
                 )
             }
         }
 
-        if (streak > 1) {
+        if (!showSections && streak > 1) {
             item(key = "streak") {
                 Card(
                     Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
@@ -276,12 +276,12 @@ fun AdhkarScreen(vm: AppViewModel) {
         }
         // ⭐ **الصباح والمساء والنوم وما بعد الصلاة بنقرةٍ واحدة** — بطاقاتٌ
         // كبيرة على نمط «مصحفك» (2026-10-02)، و«✓» على ما أُتمّ اليوم.
-        item(key = "quick") {
+        if (!showSections) item(key = "quick") {
             val quick = listOf(
-                Adhkar.MORNING_ID to "أذكار الصباح",
-                Adhkar.EVENING_ID to "أذكار المساء",
-                "sleep" to "أذكار النوم",
-                "prayer" to "بعد الصلاة",
+                "wird_morning" to "أذكار الصباح",
+                "wird_evening" to "أذكار المساء",
+                "wird_sleep" to "أذكار النوم",
+                "wird_prayer" to "بعد الصلاة",
             )
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
@@ -298,18 +298,23 @@ fun AdhkarScreen(vm: AppViewModel) {
                                 title = title,
                                 status = if (items.isNotEmpty() && done >= items.size) "✓ تمّ اليوم"
                                 else "$done من ${items.size}",
-                                icon = iconFor(id),
+                                icon = iconFor(id.removePrefix("wird_")),
                                 modifier = Modifier.weight(1f),
                             ) { vm.open(Route.AdhkarSection(id)) }
                         }
                     }
                 }
                 // 📿 المسبحة · ⭐ المفضّلة · 🔔 التذكيرات — أبوابٌ ثلاثة بنقرة.
+                val favCount = remember(revision) { vm.store.adhkarFavorites().size }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    val favCount = remember(revision) { vm.store.adhkarFavorites().size }
-                    AdhkarTile("المسبحة", "عدّادٌ بأهداف", Icons.Filled.TouchApp, Modifier.weight(1f)) {
+                    AdhkarTile("كلّ الأذكار", "تصفّح الأقسام", Icons.Filled.Star, Modifier.weight(1f)) {
+                        showSections = true
+                    }
+                    AdhkarTile("المسبحة", "عدّاد بأهداف", Icons.Filled.TouchApp, Modifier.weight(1f)) {
                         vm.open(Route.Tasbih())
                     }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     AdhkarTile(
                         "المفضّلة",
                         if (favCount == 0) "اختر بالنجمة" else "$favCount",
@@ -322,16 +327,12 @@ fun AdhkarScreen(vm: AppViewModel) {
                 }
             }
         }
-        item(key = "all-title") {
-            Text(
-                "كلّ الأقسام",
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
-            )
+        if (showSections) item(key = "search-sections") {
+            androidx.compose.material3.OutlinedTextField(query, { query = it },
+                label = { Text("ابحث في أقسام الأذكار") }, singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp))
         }
-
-        items(sections, key = { it.first }) { (id, title, subtitle) ->
+        if (showSections) items(sections.filter { query.isBlank() || it.second.contains(query.trim()) }, key = { it.first }) { (id, title, subtitle) ->
             val items = remember(id) { Adhkar.itemsFor(id) }
             val totals = remember(id) { items.map { it.repeat } }
             val done = remember(revision, id) { vm.store.adhkarCompleted(id, totals) }
@@ -348,7 +349,7 @@ fun AdhkarScreen(vm: AppViewModel) {
                             Box(
                                 Modifier.size(42.dp).background(Teal.copy(alpha = .12f), CircleShape),
                                 contentAlignment = Alignment.Center,
-                            ) { Icon(iconFor(id), null, tint = Teal) }
+                            ) { Icon(iconFor(id.removePrefix("wird_")), null, tint = Teal) }
                         },
                         headlineContent = {
                             Text(title, style = MaterialTheme.typography.titleMedium)
@@ -400,9 +401,25 @@ fun AdhkarScreen(vm: AppViewModel) {
  * عند اكتمال الذكر يُطوى تلقائياً إلى حالة «تمّ» وينتقل التركيز لما بعده.
  */
 @Composable
+private fun rememberWirdText(vm: AppViewModel): List<String> {
+    val riwaya by vm.riwaya.collectAsState()
+    val text by androidx.compose.runtime.produceState(emptyList<String>(), riwaya) {
+        value = vm.quran.text(riwaya)
+    }
+    return text
+}
+
+private fun Dhikr.resolve(texts: List<String>): Dhikr {
+    val range = verses ?: return this
+    val body = if (range.last < texts.size) range.joinToString(" ") { texts[it] } else "جارٍ تحميل الآيات…"
+    return copy(text = body)
+}
+
+@Composable
 fun AdhkarSectionScreen(vm: AppViewModel, sectionId: String) {
     val revision by vm.store.revision.collectAsState()
-    val items = remember(sectionId) { Adhkar.itemsFor(sectionId) }
+    val text = rememberWirdText(vm)
+    val items = remember(sectionId, text) { Adhkar.itemsFor(sectionId).map { it.resolve(text) } }
     val view = LocalView.current
     val context = LocalContext.current
 
@@ -703,12 +720,11 @@ private fun DhikrCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp)
-            .clickable(onClick = onTap),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (finished) {
-                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .35f)
+                MaterialTheme.colorScheme.primaryContainer
             } else {
                 MaterialTheme.colorScheme.surface
             },
@@ -721,7 +737,8 @@ private fun DhikrCard(
                     fontSize = fontSp.sp,
                     // ارتفاع السطر يتبع الحجم نسبياً (١.٧٥×): ثابتاً كان
                     // النصّ المكبَّر يتراكب على نفسه ويصير غير مقروء أصلاً.
-                    lineHeight = (fontSp * 1.75f).sp,
+                    textAlign = TextAlign.Center,
+                    lineHeight = (fontSp * 1.8f).sp,
                     fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
                 ),
                 modifier = Modifier
@@ -729,7 +746,7 @@ private fun DhikrCard(
                     .graphicsLayer { this.alpha = alpha }
                     // ضغطة مطوّلة على نصّ الذكر تنسخه — بلا زرّ إضافي، وبنفس
                     // صيغة زرّ النسخ: النسخ واحد وإن اختلف طريقه.
-                    .copyableOnLongPress(text = { dhikrText(dhikr) }, onClick = onTap),
+                    .copyableOnLongPress(text = { dhikrText(dhikr) }),
                 textAlign = TextAlign.Justify,
             )
             if (dhikr.note.isNotBlank()) {
@@ -818,17 +835,17 @@ private fun DhikrCard(
                 androidx.compose.material3.FilledTonalButton(
                     onClick = {},
                     enabled = false,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(top = 6.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(top = 6.dp),
                 ) { Text("✓ تمّ", fontSize = 16.sp) }
             } else {
                 androidx.compose.material3.Button(
                     onClick = onTap,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(top = 6.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(top = 6.dp),
                     colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Teal),
                 ) {
                     Text(
                         if (dhikr.repeat <= 1) "قرأتُه"
-                        else "عُدّ  ·  باقٍ ${target - done} من ${dhikr.repeat}",
+                        else "عُدّ  ·  ${done} من ${dhikr.repeat}",
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Color.White,
@@ -983,33 +1000,21 @@ private fun AdhkarTile(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val accent = brandTintOnSurface(Teal)
-    Card(
-        modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+    val night = MaterialTheme.colorScheme.background.luminance() < .5f
+    val ink = if (night) Color(0xFFEEF0FF) else Color(0xFF0F1B33)
+    val accent = if (night) Color(0xFFFFD2B8) else Color(0xFF7C2D0B)
+    androidx.compose.material3.Surface(
+        onClick = onClick, modifier = modifier, shape = RoundedCornerShape(20.dp),
+        color = if (night) Color(0xFF252D46) else Color(0xFFFFFBF7),
+        border = androidx.compose.foundation.BorderStroke(1.dp, if (night) Color(0x2BFFFFFF) else Color(0x293C5096)),
     ) {
-        Column(
-            Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 14.dp, horizontal = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Box(
-                Modifier.size(44.dp).background(accent.copy(alpha = .16f), CircleShape),
-                contentAlignment = Alignment.Center,
-            ) { Icon(icon, null, tint = accent) }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                status,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                textAlign = TextAlign.Center,
-            )
+        Column(Modifier.fillMaxWidth().heightIn(min = 140.dp).padding(horizontal = 8.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(52.dp).background(accent.copy(alpha = .12f), CircleShape), contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = accent)
+            }
+            Text(title, style = MaterialTheme.typography.titleMedium, color = ink, textAlign = TextAlign.Center)
+            Text(status, style = MaterialTheme.typography.labelMedium, color = accent, textAlign = TextAlign.Center)
         }
     }
 }
@@ -1026,7 +1031,7 @@ internal fun countDhikr(
     index: Int,
     // المسبحة لها مفتاح «اهتزازٌ مع كلّ عدّة»، فتمرّر اختيار صاحبها هنا؛ وكان
     // العدّ المرتبط بذكرٍ يهتزّ دائماً ولو أطفأه.
-    haptic: Boolean = true,
+    haptic: Boolean = vm.store.tasbihVibrate(),
 ): Long {
     val items = Adhkar.itemsFor(section)
     val dhikr = items.getOrNull(index) ?: return 0L
@@ -1071,11 +1076,12 @@ fun AdhkarFavoritesScreen(vm: AppViewModel) {
     val revision by vm.store.revision.collectAsState()
     val view = LocalView.current
     val context = LocalContext.current
-    val entries = remember(revision) {
+    val text = rememberWirdText(vm)
+    val entries = remember(revision, text) {
         vm.store.adhkarFavorites().mapNotNull { key ->
             val section = key.substringBeforeLast(':')
             val index = key.substringAfterLast(':').toIntOrNull() ?: return@mapNotNull null
-            Adhkar.itemsFor(section).getOrNull(index)?.let { Triple(section, index, it) }
+            Adhkar.itemsFor(section).getOrNull(index)?.let { Triple(section, index, it.resolve(text)) }
         }
     }
     val fontSp = remember(revision) { vm.store.adhkarFontSp() }
@@ -1128,7 +1134,8 @@ fun TasbihScreen(vm: AppViewModel, section: String?, index: Int) {
         view.keepScreenOn = true
         onDispose { view.keepScreenOn = false }
     }
-    val linked = remember(section, index) { section?.let { Adhkar.itemsFor(it).getOrNull(index) } }
+    val text = rememberWirdText(vm)
+    val linked = remember(section, index, text) { section?.let { Adhkar.itemsFor(it).getOrNull(index)?.resolve(text) } }
     var vibrate by remember { mutableStateOf(vm.store.tasbihVibrate()) }
     fun buzz(long: Boolean) {
         if (!vibrate) return

@@ -784,7 +784,11 @@ class LocalStore private constructor(context: Context) {
     // ---- 🕌 تفضيلات المصحف ----
 
     /// الرواية المختارة — حفص افتراضاً (الرواية الرئيسيّة).
+    fun readerTheme(night: Boolean) = string("reader_theme_$night")
+    fun setReaderTheme(night: Boolean, id: String) = write { putString("reader_theme_$night", id) }
+
     fun quranRiwaya(): String = string(KEY_QURAN_RIWAYA, QuranRepository.DEFAULT_RIWAYA)
+        .takeIf { it in QuranRepository.SUPPORTED_RIWAYAT } ?: QuranRepository.DEFAULT_RIWAYA
     fun setQuranRiwaya(value: String) = write { putString(KEY_QURAN_RIWAYA, value) }
 
     /// القارئ المختار لكل رواية على حدة (لكل رواية قرّاؤها).

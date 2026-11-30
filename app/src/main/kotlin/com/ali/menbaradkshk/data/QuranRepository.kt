@@ -120,7 +120,7 @@ class QuranRepository private constructor(context: Context) {
             juzs = marks("juzs"),
             hizbs = marks("hizbs"),
             pages = marks("pages"),
-            riwayat = riwayat,
+            riwayat = riwayat.filter { it.id in SUPPORTED_RIWAYAT },
         )
     }
 
@@ -134,6 +134,7 @@ class QuranRepository private constructor(context: Context) {
         const val SURAH_COUNT = 114
 
         /// الرواية الافتراضية — قرار صريح من صاحب التطبيق: حفص هي الرئيسيّة.
+        val SUPPORTED_RIWAYAT = setOf("hafs", "warsh", "qalun")
         const val DEFAULT_RIWAYA = "hafs"
 
         private const val DIR = "quran"

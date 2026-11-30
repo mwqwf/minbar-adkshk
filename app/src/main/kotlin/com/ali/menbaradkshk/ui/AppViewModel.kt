@@ -41,16 +41,12 @@ sealed interface Route {
     /// ومن الإشعارات ومن الإعدادات، ويعرض الشاشة نفسها كاملة بلا نقصان.
     data object Downloads : Route
 
-    data object History : Route
-    data object Playlists : Route
-    data object Favorites : Route
 
     // شاشات تُفتح فوق التبويبات.
     data class Category(val id: String) : Route
     data class Subcategory(val id: String) : Route
     data class Lesson(val id: String, val startAtMs: Long? = null) : Route
     data class Search(val initial: String = "") : Route
-    data class Playlist(val id: String) : Route
     data object Radio : Route
     data object Car : Route
     data object Stats : Route
@@ -905,7 +901,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         // و`minbar://adhkar` تفتح قائمة الأقسام.
         if (host == "adhkar") {
             val section = segments.firstOrNull()?.takeIf(String::isNotBlank)
-            open(if (section != null) Route.AdhkarSection(section) else Route.Adhkar)
+            open(if (section != null) Route.AdhkarSection(com.ali.menbaradkshk.data.WirdCatalog.groups.firstOrNull { it.id == "wird_$section" }?.id ?: section) else Route.Adhkar)
             return
         }
         // وجهة تذكير وِرد المصحف (`minbar://quran`): الفهرس لا آية بعينها —

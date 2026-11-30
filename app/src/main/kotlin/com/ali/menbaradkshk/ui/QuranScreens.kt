@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Downloading
@@ -1273,6 +1274,22 @@ fun QuranSurahScreen(
     /// رمز هذا الفتح (انظر `Route.QuranSurah.openId`) — به يُعاد التمرير لكلّ فتحٍ جديد.
     openId: Long = 0L,
 ) {
+    val revision by vm.store.revision.collectAsState()
+    val night = MaterialTheme.colorScheme.background.luminance() < .5f
+    val paper = remember(revision, night) {
+        MushafThemes.decode(vm.store.readerTheme(night), if (night) MushafThemes.BROWN_WARM else MushafThemes.PAPER_FRAMED)
+    }
+    var picker by rememberSaveable { mutableStateOf(false) }
+    if (picker) ReaderPaperPicker(paper, { vm.store.setReaderTheme(night, it.id); picker = false }, { picker = false })
+    androidx.compose.runtime.CompositionLocalProvider(LocalReaderPaper provides paper) {
+        QuranReaderContent(vm, surahNumber, startAyah, playback, openId, onPaper = { picker = true })
+    }
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun QuranReaderContent(vm: AppViewModel, surahNumber: Int, startAyah: Int?, playback: PlaybackUiState,
+    openId: Long, onPaper: () -> Unit) {
     val index by vm.quranIndex.collectAsState()
     val text by vm.quranText.collectAsState()
     val riwayaId by vm.riwaya.collectAsState()
@@ -1516,6 +1533,7 @@ fun QuranSurahScreen(
                     else -> vm.downloadSurah(surah, r)
                 }
             },
+            onPaper = onPaper,
             onShare = { vm.shareText(surahText(), "مشاركة سورة ${surah.name}") },
             imageMode = imageMode,
             // 🔁 التبديل يحفظ الموضع في الاتجاهين — لا يعيد المستخدم إلى أوّل
@@ -1674,7 +1692,7 @@ fun QuranSurahScreen(
         LazyColumn(
             state = listState,
             // 🤏 التكبير بالإصبعين على النصّ كلّه — انظر [pinchToZoomFont].
-            modifier = Modifier.fillMaxSize().pinchToZoomFont { factor ->
+            modifier = Modifier.fillMaxSize().background(Color(LocalReaderPaper.current.paper)).pinchToZoomFont { factor ->
                 vm.store.setQuranFontSp(vm.store.quranFontSp() * factor)
             },
             contentPadding = PaddingValues(bottom = 32.dp),
@@ -1694,7 +1712,7 @@ fun QuranSurahScreen(
                         textAlign = TextAlign.Center,
                         fontSize = (fontSp * 0.92f).sp,
                         lineHeight = (fontSp * 1.8f).sp,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = Color(LocalReaderPaper.current.accent),
                     )
                 }
             }
@@ -1988,6 +2006,7 @@ private fun quranAccent(): Color =
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun QuranReaderBar(
+    onPaper: () -> Unit,
     surah: Surah,
     riwayaName: String,
     reciterName: String,
@@ -2063,6 +2082,7 @@ private fun QuranReaderBar(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            IconButton(onClick = onPaper) { Icon(androidx.compose.material.icons.Icons.Filled.Palette, "مظهر المصحف") }
             // 🔠 حجم الخطّ — لا يظهر في العرض المصوَّر لأنّ الصفحة صورةٌ لا
             // نصّ، والتكبير فيها بالإصبعين.
             if (!imageMode) {
@@ -2510,7 +2530,7 @@ private fun AyahRow(
             )
             .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
-        val ornament = quranOrnamentGold()
+        val ornament = Color(LocalReaderPaper.current.accent)
         Text(
             // رقم الآية داخل النصّ نفسه بين قوسي الزخرفة — كما في المصحف
             // الورقي، لا في عمود جانبيّ يقطع انسياب القراءة. ويُلوَّن بلون
@@ -2533,6 +2553,7 @@ private fun AyahRow(
             // ارتفاع السطر نسبيّ (٢×): الرسم العثماني بعلاماته يحتاج فسحة،
             // وبقيمة ثابتة كان النصّ المكبَّر يتراكب فيصير غير مقروء.
             lineHeight = (fontSp * 2f).sp,
+            color = Color(LocalReaderPaper.current.ink),
             textAlign = TextAlign.Justify,
             modifier = Modifier.fillMaxWidth(),
         )

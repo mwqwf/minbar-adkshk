@@ -29,7 +29,7 @@ class ModeratorEntryTest {
             compose.onNodeWithText("قوائمي").assertDoesNotExist()
             compose.onNode(tab and hasText("المكتبة")).performClick()
             for (label in listOf("المفضّلة", "السجل", "قوائم التشغيل")) {
-                compose.onNodeWithText(label).assertExists()
+                compose.onNodeWithText(label).assertDoesNotExist()
             }
             compose.onNode(tab and hasText("الرئيسية")).performClick()
             compose.onNodeWithContentDescription("الإعدادات").performClick()

@@ -178,12 +178,18 @@ private fun MushafPage(
     /// عدّاد «إعادة المحاولة»: رفعه يغيّر مفتاح النموذج فيُعاد جلب الصفحة.
     var retryKey by remember(pageNumber) { mutableIntStateOf(0) }
 
-    val highlight = SecondaryGold.copy(alpha = .28f)
+    val paper = LocalReaderPaper.current
+    val ink = androidx.compose.ui.graphics.Color(paper.ink)
+    val filter = remember(ink) {
+        androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix(mushafInkMatrix(ink.red, ink.green, ink.blue)))
+    }
+    val highlight = androidx.compose.ui.graphics.Color(paper.accent).copy(alpha = .28f)
 
     Box(
         Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface)
+            .background(androidx.compose.ui.graphics.Color(paper.paper))
+            .padding(paper.layout.insetDp.dp)
             // ⚠️ التحويل **مقيَّد بحال التكبير**: `transformable` يبتلع السحب
             // الأفقيّ بإصبع واحد، فكان تقليب الصفحات لا يعمل أصلاً — والتقليب
             // هو الفعل الأساسيّ في المصحف، والتكبير ثانويّ. فما دام المقياس
@@ -207,6 +213,7 @@ private fun MushafPage(
                 // هوامش، فتبقى الإحداثيات (نسبةٌ من الصورة) منطبقةً عليه.
                 .fillMaxSize()
                 .aspectRatio(pageAspect)
+                .mushafPageChrome(paper.layout, androidx.compose.ui.graphics.Color(paper.paper), androidx.compose.ui.graphics.Color(paper.frameColor), paper.isDark)
                 // المقاس المقيس هنا هو مرجع تقييد السحب أعلاه — بعد النسبة
                 // وقبل الطبقة المحوَّلة (التحويل لا يمسّ مقاس التخطيط).
                 .onSizeChanged { boxSize = it }
@@ -261,6 +268,7 @@ private fun MushafPage(
                 // يُرسَل إلى الخادم أصلاً).
                 model = (localPath?.let { "file://$it" } ?: MushafRepository.pageUrl(riwayaId, pageNumber)) +
                     if (retryKey > 0) "#retry$retryKey" else "",
+                colorFilter = filter,
                 contentDescription = "صفحة $pageNumber من المصحف",
                 modifier = Modifier.fillMaxSize(),
                 contentScale = androidx.compose.ui.layout.ContentScale.FillBounds,

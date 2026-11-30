@@ -19,6 +19,7 @@ data class Dhikr(
     val repeat: Int = 1,
     val note: String = "",
     val source: String = "",
+    val verses: IntRange? = null,
 )
 
 /// مجموعة أذكار متشابهة الموضوع (النوم، الطعام، السفر…).
@@ -36,6 +37,7 @@ private class ME(
     val repeat: Int = 1,
     val note: String = "",
     val source: String = "",
+    val verses: IntRange? = null,
 )
 
 object Adhkar {
@@ -549,13 +551,13 @@ object Adhkar {
     fun itemsFor(sectionId: String): List<Dhikr> = when (sectionId) {
         MORNING_ID -> morning
         EVENING_ID -> evening
-        else -> groups.firstOrNull { it.id == sectionId }?.items.orEmpty()
+        else -> (if (sectionId.startsWith("wird_")) WirdCatalog.groups else groups).firstOrNull { it.id == sectionId }?.items.orEmpty()
     }
 
     fun titleFor(sectionId: String): String = when (sectionId) {
         MORNING_ID -> "أذكار الصباح"
         EVENING_ID -> "أذكار المساء"
-        else -> groups.firstOrNull { it.id == sectionId }?.title ?: "الأذكار"
+        else -> (if (sectionId.startsWith("wird_")) WirdCatalog.groups else groups).firstOrNull { it.id == sectionId }?.title ?: "الأذكار"
     }
 }
 

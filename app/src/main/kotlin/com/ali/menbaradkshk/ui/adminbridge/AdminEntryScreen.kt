@@ -239,7 +239,7 @@ internal fun AdminEntryScreen(
                                         message = "يمكنك الآن طلب الاعتماد أو إدخال رمز المالك لهذا الحساب."
                                     }
                                     AdminGoogleResult.Unavailable -> message = "تعذّر استخدام Google في هذه النسخة أو على هذا الجهاز."
-                                    AdminGoogleResult.Retry -> message = "تعذّر إتمام الدخول. أعد المحاولة أو"
+                                    AdminGoogleResult.Retry -> message = "تعذّر إتمام الدخول. أعد المحاولة بعد قليل."
                                 }
                             } catch (cancel: CancellationException) {
                                 throw cancel

@@ -658,7 +658,6 @@ private fun DhikrZoomDialog(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .clickable(enabled = !finished, onClick = onCount)
                         .verticalScroll(androidx.compose.foundation.rememberScrollState())
                         // الطريقة الثالثة هنا أيضاً: الإصبعان يكبّران الذكر
                         // مباشرةً بلا مغادرة الشاشة ولا بحث عن زرّ.
@@ -683,11 +682,10 @@ private fun DhikrZoomDialog(
                 ) {
                     CounterBadge(done = done, target = target, finished = finished)
                     Spacer(Modifier.width(12.dp))
-                    Text(
-                        if (finished) "تمّ — تقبّل الله" else "اضغط في أيّ مكان للعدّ  ($done من ${dhikr.repeat})",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = if (finished) Teal else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    androidx.compose.material3.Button(onClick = onCount, enabled = !finished,
+                        modifier = Modifier.weight(1f).heightIn(min = 56.dp)) {
+                        Text(if (finished) "✓ تمّ" else if (target == 1L) "قرأتُه" else "عُدّ  ·  $done من $target")
+                    }
                 }
             }
         }
@@ -915,6 +913,8 @@ fun AdhkarRemindersScreen(vm: AppViewModel, requestNotifications: () -> Unit) {
         Triple("evening", "تذكير أذكار المساء", Icons.Filled.WbTwilight),
         Triple("sleep", "تذكير أذكار النوم", Icons.Filled.Bedtime),
         Triple("wake", "تذكير أذكار الاستيقاظ", Icons.Filled.LightMode),
+        Triple("prayer", "تذكير أذكار بعد الصلاة", Icons.Filled.Star),
+        Triple("tasbih", "تذكير المسبحة", Icons.Filled.TouchApp),
     )
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -1013,12 +1013,12 @@ private fun AdhkarTile(
     val accent = if (night) Color(0xFFFFD2B8) else Color(0xFF7C2D0B)
     androidx.compose.material3.Surface(
         onClick = onClick, modifier = modifier, shape = RoundedCornerShape(20.dp),
-        color = if (night) Color(0xFF252D46) else Color(0xFFFFFBF7),
-        border = androidx.compose.foundation.BorderStroke(1.dp, if (night) Color(0x2BFFFFFF) else Color(0x293C5096)),
+        color = if (night) Color(0x298FA6E6) else Color(0xDBFFFFFF),
+        border = androidx.compose.foundation.BorderStroke(1.dp, if (night) Color(0x2BFFFFFF) else Color(0xE6FFFFFF)),
     ) {
         Column(Modifier.fillMaxWidth().heightIn(min = 140.dp).padding(horizontal = 8.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(52.dp).background(accent.copy(alpha = .12f), CircleShape), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(52.dp).background(if (night) Color(0x298FA6E6) else Color(0xDBFFFFFF), CircleShape), contentAlignment = Alignment.Center) {
                 Icon(icon, null, tint = accent)
             }
             Text(title, style = MaterialTheme.typography.titleMedium, color = ink, textAlign = TextAlign.Center)

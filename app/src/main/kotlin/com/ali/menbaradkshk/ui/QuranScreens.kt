@@ -2462,7 +2462,7 @@ private fun SurahHeader(surah: Surah) {
                 Text(
                     "سورة ${surah.name}",
                     style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = Color(LocalReaderPaper.current.accent),
                     modifier = Modifier.padding(horizontal = 12.dp),
                 )
                 GoldRule()
@@ -2471,7 +2471,7 @@ private fun SurahHeader(surah: Surah) {
             Text(
                 "${surah.placeLabel} • ${ayahsCountLabel(surah.ayahs)}",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = Color(LocalReaderPaper.current.ink).copy(alpha = .72f),
             )
         }
     }

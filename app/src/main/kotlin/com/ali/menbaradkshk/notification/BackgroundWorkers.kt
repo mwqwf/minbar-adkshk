@@ -72,6 +72,8 @@ class AdhkarReminderWorker(
             "morning" -> Triple("أذكار الصباح", "﴿فَسُبْحَانَ اللَّهِ حِينَ تُمْسُونَ وَحِينَ تُصْبِحُونَ﴾", "morning")
             "evening" -> Triple("أذكار المساء", "لا تنسَ وردك من أذكار المساء.", "evening")
             "sleep" -> Triple("أذكار النوم", "اختم يومك بأذكار النوم.", "sleep")
+            "prayer" -> Triple("أذكار بعد الصلاة", "حان الموعد الذي اخترته لأذكار بعد الصلاة.", "prayer")
+            "tasbih" -> Triple("المسبحة", "حان موعد التسبيح الذي اخترته.", "tasbih")
             else -> Triple("أذكار الاستيقاظ", "الحمد لله الذي أحيانا بعد ما أماتنا.", "wake")
         }
         NotificationPoster.show(
@@ -88,7 +90,7 @@ class AdhkarReminderWorker(
     companion object {
         const val KEY_KIND = "kind"
         val ADHKAR_NOTIFICATION_IDS = mapOf(
-            "morning" to 41, "evening" to 42, "sleep" to 43, "wake" to 44,
+            "morning" to 41, "evening" to 42, "sleep" to 43, "wake" to 44, "prayer" to 45, "tasbih" to 46,
         )
     }
 }

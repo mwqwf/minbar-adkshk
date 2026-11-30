@@ -503,7 +503,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     _riwaya.value = resolved.id
                     store.setQuranRiwaya(resolved.id)
                 }
-                _quranText.value = quran.text(resolved.id)
+                val text = quran.text(resolved.id)
+                if (_riwaya.value == resolved.id) _quranText.value = text
                 _quranError.value = null
             }.onFailure {
                 _quranError.value = "تعذّر فتح المصحف. أعد تشغيل التطبيق."
@@ -512,11 +513,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setRiwaya(id: String) {
-        if (_riwaya.value == id) return
+        if (id !in com.ali.menbaradkshk.data.QuranRepository.SUPPORTED_RIWAYAT || _riwaya.value == id) return
+        _quranText.value = emptyList()
         _riwaya.value = id
         store.setQuranRiwaya(id)
         viewModelScope.launch {
-            runCatching { _quranText.value = quran.text(id) }
+            runCatching { quran.text(id) }
+                .onSuccess { if (_riwaya.value == id) _quranText.value = it }
                 .onFailure { _quranError.value = "تعذّر فتح هذه الرواية." }
         }
     }
@@ -915,7 +918,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         // و`minbar://adhkar` تفتح قائمة الأقسام.
         if (host == "adhkar") {
             val section = segments.firstOrNull()?.takeIf(String::isNotBlank)
-            open(if (section != null) Route.AdhkarSection(com.ali.menbaradkshk.data.WirdCatalog.groups.firstOrNull { it.id == "wird_$section" }?.id ?: section) else Route.Adhkar)
+            open(when (section) {
+                null -> Route.Adhkar
+                "tasbih" -> Route.Tasbih()
+                else -> Route.AdhkarSection(com.ali.menbaradkshk.data.WirdCatalog.groups
+                    .firstOrNull { it.id == "wird_$section" }?.id ?: section)
+            })
             return
         }
         // وجهة تذكير وِرد المصحف (`minbar://quran`): الفهرس لا آية بعينها —

@@ -183,13 +183,14 @@ private fun MushafPage(
     val filter = remember(ink) {
         androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix(mushafInkMatrix(ink.red, ink.green, ink.blue)))
     }
+    val sky = rememberMinbarSky(paper.isDark)
     val highlight = androidx.compose.ui.graphics.Color(paper.accent).copy(alpha = .28f)
 
     Box(
         Modifier
             .fillMaxSize()
             .mushafWarmth(LocalPaperWarmth.current)
-            .background(androidx.compose.ui.graphics.Color(paper.paper))
+            .then(if (paper.layout.floats) Modifier.skyPaper(sky) else Modifier.background(androidx.compose.ui.graphics.Color(paper.paper)))
             .padding(paper.layout.insetDp.dp)
             // ⚠️ التحويل **مقيَّد بحال التكبير**: `transformable` يبتلع السحب
             // الأفقيّ بإصبع واحد، فكان تقليب الصفحات لا يعمل أصلاً — والتقليب

@@ -574,6 +574,8 @@ object AdhkarReminders {
         "evening" to (17 to 30),
         "sleep" to (22 to 0),
         "wake" to (5 to 30),
+        "prayer" to (13 to 15),
+        "tasbih" to (16 to 0),
     )
 
     /// موعد نوعٍ بعينه، مع احتياطٍ آمن لو طُلب نوعٌ غير معروف.

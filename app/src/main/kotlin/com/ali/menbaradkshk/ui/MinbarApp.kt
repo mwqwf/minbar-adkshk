@@ -101,8 +101,6 @@ private fun routeStateKey(route: Route): String = when (route) {
     Route.Quran -> "Quran"
     is Route.QuranSurah -> "QuranSurah:${route.number}"
 
-
-
     is Route.Category -> "Category:${route.id}"
     is Route.Subcategory -> "Subcategory:${route.id}"
     is Route.Lesson -> "Lesson:${route.id}"
@@ -530,16 +528,14 @@ fun MinbarApp(vm: AppViewModel, requestNotifications: () -> Unit) {
                 when (val current = route) {
                 Route.Home -> HomeScreen(vm, content, playback)
                 Route.Library -> LibraryScreen(vm, content)
-                Route.Adhkar -> AdhkarScreen(vm)
-                is Route.AdhkarSection -> AdhkarSectionScreen(vm, current.id)
-                Route.AdhkarReminders -> AdhkarRemindersScreen(vm, requestNotifications)
-                Route.AdhkarFavorites -> AdhkarFavoritesScreen(vm)
-                is Route.Tasbih -> TasbihScreen(vm, current.section, current.index)
+                Route.Adhkar -> WirdAppearance { AdhkarScreen(vm) }
+                is Route.AdhkarSection -> WirdAppearance { AdhkarSectionScreen(vm, current.id) }
+                Route.AdhkarReminders -> WirdAppearance { AdhkarRemindersScreen(vm, requestNotifications) }
+                Route.AdhkarFavorites -> WirdAppearance { AdhkarFavoritesScreen(vm) }
+                is Route.Tasbih -> WirdAppearance { TasbihScreen(vm, current.section, current.index) }
                 Route.Downloads -> DownloadsScreen(vm)
                 Route.Quran -> QuranIndexScreen(vm)
                 is Route.QuranSurah -> QuranSurahScreen(vm, current.number, current.ayah, playback, openId = current.openId)
-
-
 
                 is Route.Category -> CategoryScreen(vm, current.id, content)
                 is Route.Subcategory -> LessonsScreen(vm, current.id, playback)
@@ -838,7 +834,6 @@ private fun QuranBookmarksAction(vm: AppViewModel) {
     }
 }
 
-
 // يأخذ `content` المُجمَّع من الواجهة (لا `state.value` مباشرة) كي يتفاعل
 // العنوان مع وصول البيانات/تغيّرها بدل التجمّد على أول قراءة.
 private fun titleFor(route: Route, vm: AppViewModel, content: ContentState): String = when (route) {
@@ -853,8 +848,6 @@ private fun titleFor(route: Route, vm: AppViewModel, content: ContentState): Str
     Route.Quran -> "المصحف الكامل"
     // اسم السورة نفسه عنواناً — أوضح من كلمة «المصحف» المكرَّرة.
     is Route.QuranSurah -> vm.quranSurahName(route.number)
-
-
 
     is Route.Category -> content.categoryById[route.id]?.name ?: "الأقسام"
     is Route.Subcategory -> content.subcategoryById[route.id]?.name ?: "الدروس"

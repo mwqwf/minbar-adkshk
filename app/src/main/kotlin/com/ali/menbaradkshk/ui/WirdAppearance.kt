@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
@@ -91,6 +92,17 @@ internal fun rememberMinbarSky(night: Boolean): FajrSkyKind {
 internal fun Modifier.skyPaper(sky: FajrSkyKind): Modifier = drawWithCache {
     val brush = sky.brush(size.height)
     onDrawBehind { drawRect(brush) }
+}
+
+internal fun Modifier.readerIndexBackdrop(sky: FajrSkyKind, dark: Boolean): Modifier = drawWithCache {
+    val height = 236.dp.toPx()
+    val alpha = if (dark) .55f else .38f
+    val trace = Brush.verticalGradient(0f to sky.top.copy(alpha = alpha), .55f to sky.mid.copy(alpha = alpha / 2),
+        1f to Color.Transparent, endY = height)
+    onDrawBehind {
+        drawRect(if (dark) Color(0xFF0E1224) else Color(0xFFF6F0E4))
+        drawRect(trace)
+    }
 }
 
 @Composable

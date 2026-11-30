@@ -237,7 +237,9 @@ fun QuranIndexScreen(vm: AppViewModel) {
         )
     }
 
-    Column(Modifier.fillMaxSize()) {
+    val night = MaterialTheme.colorScheme.background.luminance() < .5f
+    val sky = rememberMinbarSky(night)
+    Column(Modifier.fillMaxSize().readerIndexBackdrop(sky, night)) {
         RiwayaSelector(loaded, riwaya) { vm.setRiwaya(it) }
 
         // 📖 زرٌّ دائم إلى تطبيق «مصحفك» — يأخذ إلى المتجر مباشرةً (أمر المالك 2026-10-02).

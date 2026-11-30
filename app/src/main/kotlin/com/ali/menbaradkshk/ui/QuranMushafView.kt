@@ -223,7 +223,6 @@ private fun MushafPage(
                 //
                 // ولأنّ الصندوق صار بنسبة الصورة تماماً، يملؤه الرسم بلا
                 // هوامش، فتبقى الإحداثيات (نسبةٌ من الصورة) منطبقةً عليه.
-                .fillMaxSize()
                 .aspectRatio(pageAspect)
                 .mushafPageChrome(paper.layout, androidx.compose.ui.graphics.Color(paper.paper), androidx.compose.ui.graphics.Color(paper.frameColor), paper.isDark)
                 // المقاس المقيس هنا هو مرجع تقييد السحب أعلاه — بعد النسبة

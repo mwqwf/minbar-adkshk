@@ -159,10 +159,15 @@ class SupportRepository private constructor(context: Context) {
         }
     }
 
-    /** مرفق محلّي (مسار مطلق) أو مفتاح في R2 يُقرأ عبر minbar-api. */
-    suspend fun attachmentUri(path: String): Uri {
-        if (path.startsWith("/")) return Uri.fromFile(File(path))
-        return Uri.parse(MinbarApi.mediaUrl(path))
+    internal fun draftRecording(message: SupportMessage): File? {
+        if (!message.pending && !message.failed) return null
+        val draft = store.pending().firstOrNull { it.id == message.id && it.audioFile == message.audioPath }
+            ?: return null
+        return store.checkedRecording(draft)?.takeIf { it.isFile }
+    }
+
+    internal suspend fun readPrivateMedia(key: String): ByteArray = withContext(Dispatchers.IO) {
+        ListenerMedia.read(key, AppConfigRepository.get(appContext).privateMediaHeaders())
     }
 
     suspend fun enqueue(

@@ -181,10 +181,15 @@ fun SupportThreadScreen(
 
 /// فقاعة رسالة — رسائل المطوّر على جهة، ورسائل المستخدم على الأخرى بلون بارز.
 @Composable
-internal fun SupportBubble(message: SupportMessage) {
+internal fun SupportBubble(
+    message: SupportMessage,
+    readMedia: suspend (String) -> ByteArray = SupportRepository.get(LocalContext.current)::readPrivateMedia,
+) {
     val fromOwner = message.fromOwner
-    val retainedRecording = remember(message.audioPath, message.attachmentUnavailable) {
-        message.attachmentUnavailable && File(message.audioPath).isFile
+    val context = LocalContext.current
+    val repository = remember(context) { SupportRepository.get(context) }
+    val retainedRecording = remember(message) {
+        message.attachmentUnavailable && repository.draftRecording(message) != null
     }
     val background = if (fromOwner) {
         MaterialTheme.colorScheme.surfaceVariant
@@ -226,17 +231,12 @@ internal fun SupportBubble(message: SupportMessage) {
             if (message.audioPath.isNotBlank() &&
                 (!message.attachmentUnavailable || retainedRecording)
             ) {
-                SupportAudioPlayer(message.audioPath, message.pending || message.failed)
+                androidx.compose.runtime.key(message.id, message.audioPath) { SupportAudioPlayer(message, repository, readMedia) }
             }
             // ⚠️ ردّ المطوّر بالصورة وحدها كان يظهر فقاعةً فارغة لا تحمل إلا
             // «المطوّر»: الصور لم تكن تُقرأ من الخادم أصلاً.
             message.imagePaths.forEach { path ->
-                coil3.compose.AsyncImage(
-                    model = com.ali.menbaradkshk.data.MinbarApi.mediaUrl(path),
-                    contentDescription = "صورة من المطوّر",
-                    contentScale = androidx.compose.ui.layout.ContentScale.FillWidth,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                androidx.compose.runtime.key(path) { SupportImage(path, readMedia) }
             }
             if (message.failed) {
                 // رفضٌ قاطع من الخادم: نقولها صراحةً مع مخرجٍ بنقرة واحدة.
@@ -315,9 +315,15 @@ internal fun SupportBubble(message: SupportMessage) {
 
 /// مشغّل بسيط لرسالة صوتيّة واحدة — زرّ واحد كبير لا أكثر.
 @Composable
-private fun SupportAudioPlayer(path: String, pending: Boolean) {
+private fun SupportAudioPlayer(
+    message: SupportMessage,
+    repository: SupportRepository,
+    readMedia: suspend (String) -> ByteArray,
+) {
     val context = LocalContext.current
-    val repository = remember { SupportRepository.get(context) }
+    val pending = message.pending || message.failed
+    var loading by remember { mutableStateOf(false) }
+    var failure by remember { mutableStateOf<String?>(null) }
     val player = remember { MediaPlayer() }
     var playing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -388,6 +394,7 @@ private fun SupportAudioPlayer(path: String, pending: Boolean) {
 
     Row(verticalAlignment = Alignment.CenterVertically) {
         IconButton(
+            enabled = !loading,
             onClick = {
                 if (playing) {
                     runCatching { player.stop() }
@@ -395,32 +402,45 @@ private fun SupportAudioPlayer(path: String, pending: Boolean) {
                     abandonFocus()
                     return@IconButton
                 }
+                loading = true
+                failure = null
                 scope.launch {
-                    val uri = runCatching { repository.attachmentUri(path) }.getOrNull()
-                        ?: return@launch
-                    // ⚠️ `prepareAsync` لا `prepare`: التحضير المتزامن على رابط
-                    // شبكي يجمّد خيط الواجهة (ANR على شبكة ضعيفة). التشغيل يبدأ
-                    // في مستمع الجاهزيّة، والفشل يُطوى بهدوء بلا تجمّد.
-                    runCatching {
+                    try {
                         player.reset()
                         player.setAudioAttributes(audioAttributes)
-                        player.setDataSource(context, uri)
+                        if (pending) {
+                            val local = repository.draftRecording(message)
+                                ?: throw java.io.IOException("Missing draft")
+                            player.setDataSource(local.absolutePath)
+                        } else {
+                            val bytes = readMedia(message.audioPath)
+                            player.setDataSource(SupportAudioSource(bytes))
+                        }
                         player.setOnCompletionListener {
                             playing = false
                             abandonFocus()
                         }
                         player.setOnErrorListener { _, _, _ ->
+                            loading = false
                             playing = false
+                            failure = "تعذّر تشغيل التسجيل. أعد المحاولة."
                             abandonFocus()
                             true
                         }
                         player.setOnPreparedListener {
+                            loading = false
                             if (requestFocus()) {
                                 player.start()
                                 playing = true
                             }
                         }
                         player.prepareAsync()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        loading = false
+                        failure = supportMediaError(e)
+                        abandonFocus()
                     }
                 }
             },
@@ -433,7 +453,7 @@ private fun SupportAudioPlayer(path: String, pending: Boolean) {
             )
         }
         Text(
-            if (pending) "رسالة صوتية" else "رسالة صوتية — اضغط للاستماع",
+            failure ?: if (loading) "يُحمّل التسجيل…" else if (pending) "رسالة صوتية" else "رسالة صوتية — اضغط للاستماع",
             style = MaterialTheme.typography.bodyMedium,
         )
     }

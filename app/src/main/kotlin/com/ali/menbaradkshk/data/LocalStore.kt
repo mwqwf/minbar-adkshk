@@ -784,6 +784,10 @@ class LocalStore private constructor(context: Context) {
     // ---- 🕌 تفضيلات المصحف ----
 
     /// الرواية المختارة — حفص افتراضاً (الرواية الرئيسيّة).
+    fun volumeKeyPaging() = bool("reader_volume_pages", false)
+    fun setVolumeKeyPaging(on: Boolean) = write { putBoolean("reader_volume_pages", on) }
+    fun readerFrame() = string("reader_frame")
+    fun setReaderFrame(value: String) = write { putString("reader_frame", value) }
     fun readerWarmth() = long("reader_warmth").toInt().coerceIn(0, 30)
     fun setReaderWarmth(value: Int) = write { putLong("reader_warmth", value.coerceIn(0, 30).toLong()) }
     fun readerBrightness() = long("reader_brightness").toInt().coerceIn(0, 100)
@@ -1153,7 +1157,7 @@ class LocalStore private constructor(context: Context) {
     }
 
     /// يُنادى قبل أي قراءة/كتابة لعدّادات اليوم: إن تغيّر اليوم مُسحت.
-    private fun ensureAdhkarDay() {
+    internal fun ensureAdhkarDay() {
         val today = adhkarDayKey()
         if (string("adhkar_day", "") == today) return
         write {

@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -32,6 +34,19 @@ internal fun ReaderPaperPicker(store: com.ali.menbaradkshk.data.LocalStore, sele
             item {
                 var warmth by remember { mutableFloatStateOf(store.readerWarmth().toFloat()) }
                 var brightness by remember { mutableFloatStateOf(store.readerBrightness().toFloat()) }
+                var volumePages by remember { mutableStateOf(store.volumeKeyPaging()) }
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text("تقليب الصفحات بأزرار الصوت", Modifier.weight(1f))
+                    Switch(volumePages, { volumePages = it; store.setVolumeKeyPaging(it) })
+                }
+                var frame by remember { mutableStateOf(store.readerFrame()) }
+                Text("إطار المصحف المكتوب")
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf("none" to "بلا إطار", "line" to "خطّ", "madani" to "مدنيّ").forEach { (key, label) ->
+                        FilterChip(selected = FrameStyle.of(frame).key == key, onClick = { frame = key; store.setReaderFrame(key) },
+                            label = { Text(label) })
+                    }
+                }
                 Text("دفء الورق")
                 Slider(warmth, { warmth = it }, valueRange = 0f..30f,
                     onValueChangeFinished = { store.setReaderWarmth(warmth.toInt()) })
@@ -184,4 +199,56 @@ fun Modifier.mushafWarmth(warmthPercent: Int): Modifier {
             drawContent()
             drawRect(color = tint, blendMode = BlendMode.Multiply)
         }
+}
+
+fun Modifier.mushafFrame(style: FrameStyle, accent: Color): Modifier {
+    if (style == FrameStyle.NONE) return this
+    return drawBehind {
+        when (style) {
+            FrameStyle.NONE -> Unit
+            FrameStyle.LINE -> {
+                val inset = 6.dp.toPx()
+                drawRoundRect(
+                    color = accent.copy(alpha = .85f),
+                    topLeft = Offset(inset, inset),
+                    size = Size(size.width - inset * 2, size.height - inset * 2),
+                    cornerRadius = CornerRadius(4.dp.toPx()),
+                    style = Stroke(width = 1.dp.toPx()),
+                )
+            }
+            FrameStyle.MADANI -> {
+                val outer = 5.dp.toPx()
+                val inner = 10.dp.toPx()
+                drawRect(
+                    color = accent,
+                    topLeft = Offset(outer, outer),
+                    size = Size(size.width - outer * 2, size.height - outer * 2),
+                    style = Stroke(width = 1.5.dp.toPx()),
+                )
+                drawRect(
+                    color = accent.copy(alpha = .7f),
+                    topLeft = Offset(inner, inner),
+                    size = Size(size.width - inner * 2, size.height - inner * 2),
+                    style = Stroke(width = 0.75.dp.toPx()),
+                )
+                // زوايا معيّنية على الخطّ الخارجي، ونقاطٌ صغيرة في منتصف الأضلاع.
+                val d = 6.dp.toPx()
+                val corners = listOf(
+                    Offset(outer, outer), Offset(size.width - outer, outer),
+                    Offset(outer, size.height - outer), Offset(size.width - outer, size.height - outer),
+                )
+                corners.forEach { c ->
+                    val p = Path().apply {
+                        moveTo(c.x, c.y - d); lineTo(c.x + d, c.y); lineTo(c.x, c.y + d); lineTo(c.x - d, c.y); close()
+                    }
+                    drawPath(p, accent)
+                }
+                val r = 2.dp.toPx()
+                listOf(
+                    Offset(size.width / 2, outer), Offset(size.width / 2, size.height - outer),
+                    Offset(outer, size.height / 2), Offset(size.width - outer, size.height / 2),
+                ).forEach { drawCircle(accent, r, it) }
+            }
+        }
+    }
 }

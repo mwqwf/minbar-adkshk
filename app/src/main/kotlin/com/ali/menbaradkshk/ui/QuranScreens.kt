@@ -79,6 +79,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -1281,6 +1282,7 @@ fun QuranSurahScreen(
     }
     var picker by rememberSaveable { mutableStateOf(false) }
     if (picker) ReaderPaperPicker(vm.store, paper, { vm.store.setReaderTheme(night, it.id); picker = false }, { picker = false })
+    androidx.compose.runtime.SideEffect { VolumeKeyPaging.playing = playback.playing }
     val screen = androidx.compose.ui.platform.LocalView.current
     val brightness = remember(revision) { vm.store.readerBrightness() }
     androidx.compose.runtime.DisposableEffect(screen, brightness) {
@@ -1703,10 +1705,20 @@ private fun QuranReaderContent(vm: AppViewModel, surahNumber: Int, startAyah: In
             return@Column
         }
 
+        val pagingScope = androidx.compose.runtime.rememberCoroutineScope()
+        androidx.compose.runtime.DisposableEffect(listState) {
+            val unregister = VolumeKeyPaging.register { direction ->
+                val first = listState.firstVisibleItemIndex
+                val step = listState.layoutInfo.visibleItemsInfo.size.coerceAtLeast(1)
+                val next = if (direction == VolumeKeyPaging.Dir.NEXT) first + step else first - step
+                pagingScope.launch { listState.scrollToItem(next.coerceIn(0, (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0))) }
+            }
+            onDispose { unregister() }
+        }
         LazyColumn(
             state = listState,
             // 🤏 التكبير بالإصبعين على النصّ كلّه — انظر [pinchToZoomFont].
-            modifier = Modifier.fillMaxSize().mushafWarmth(LocalPaperWarmth.current).background(Color(LocalReaderPaper.current.paper)).pinchToZoomFont { factor ->
+            modifier = Modifier.fillMaxSize().mushafWarmth(LocalPaperWarmth.current).background(Color(LocalReaderPaper.current.paper)).mushafFrame(FrameStyle.of(vm.store.readerFrame()), Color(LocalReaderPaper.current.accent)).pinchToZoomFont { factor ->
                 vm.store.setQuranFontSp(vm.store.quranFontSp() * factor)
             },
             contentPadding = PaddingValues(bottom = 32.dp),

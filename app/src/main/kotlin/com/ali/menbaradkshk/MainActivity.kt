@@ -158,6 +158,13 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (event.keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP || event.keyCode == android.view.KeyEvent.KEYCODE_VOLUME_DOWN) {
+            if (com.ali.menbaradkshk.ui.VolumeKeyPaging.onKey(event, viewModel.store.volumeKeyPaging())) return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)

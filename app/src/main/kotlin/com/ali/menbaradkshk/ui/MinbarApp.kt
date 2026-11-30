@@ -528,11 +528,11 @@ fun MinbarApp(vm: AppViewModel, requestNotifications: () -> Unit) {
                 when (val current = route) {
                 Route.Home -> HomeScreen(vm, content, playback)
                 Route.Library -> LibraryScreen(vm, content)
-                Route.Adhkar -> WirdAppearance { AdhkarScreen(vm) }
-                is Route.AdhkarSection -> WirdAppearance { AdhkarSectionScreen(vm, current.id) }
-                Route.AdhkarReminders -> WirdAppearance { AdhkarRemindersScreen(vm, requestNotifications) }
-                Route.AdhkarFavorites -> WirdAppearance { AdhkarFavoritesScreen(vm) }
-                is Route.Tasbih -> WirdAppearance { TasbihScreen(vm, current.section, current.index) }
+                Route.Adhkar -> WirdAppearance(vm.store) { AdhkarScreen(vm) }
+                is Route.AdhkarSection -> WirdAppearance(vm.store) { AdhkarSectionScreen(vm, current.id) }
+                Route.AdhkarReminders -> WirdAppearance(vm.store) { AdhkarRemindersScreen(vm, requestNotifications) }
+                Route.AdhkarFavorites -> WirdAppearance(vm.store) { AdhkarFavoritesScreen(vm) }
+                is Route.Tasbih -> WirdAppearance(vm.store) { TasbihScreen(vm, current.section, current.index) }
                 Route.Downloads -> DownloadsScreen(vm)
                 Route.Quran -> QuranIndexScreen(vm)
                 is Route.QuranSurah -> QuranSurahScreen(vm, current.number, current.ayah, playback, openId = current.openId)

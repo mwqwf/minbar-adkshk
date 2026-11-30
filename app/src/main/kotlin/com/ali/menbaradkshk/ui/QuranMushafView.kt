@@ -34,6 +34,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import com.ali.menbaradkshk.data.MushafGeometry
@@ -79,6 +80,15 @@ fun QuranMushafView(
         initialPage = (initialPage - 1).coerceIn(0, MushafRepository.PAGE_COUNT - 1),
         pageCount = { MushafRepository.PAGE_COUNT },
     )
+
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    androidx.compose.runtime.DisposableEffect(state) {
+        val unregister = VolumeKeyPaging.register { direction ->
+            val step = if (direction == VolumeKeyPaging.Dir.NEXT) 1 else -1
+            scope.launch { state.animateScrollToPage((state.currentPage + step).coerceIn(0, state.pageCount - 1)) }
+        }
+        onDispose { unregister() }
+    }
 
     // الصفحة المطلوبة قد تصل **بعد** أوّل تركيب (تُشتقّ من الفهرس حين يجهز)،
     // و`initialPage` لا يُقرأ إلا مرّة واحدة. وهذا الأثر لا ينازع المستخدم:

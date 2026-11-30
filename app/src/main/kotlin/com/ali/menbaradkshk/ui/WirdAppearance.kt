@@ -94,9 +94,20 @@ internal fun Modifier.skyPaper(sky: FajrSkyKind): Modifier = drawWithCache {
 }
 
 @Composable
-internal fun WirdAppearance(content: @Composable () -> Unit) {
+internal fun WirdAppearance(store: com.ali.menbaradkshk.data.LocalStore, content: @Composable () -> Unit) {
     val night = MaterialTheme.colorScheme.background.luminance() < .5f
     val sky = rememberMinbarSky(night)
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { store.ensureAdhkarDay() }
+    LaunchedEffect(store) {
+        while (true) {
+            store.ensureAdhkarDay()
+            val midnight = Calendar.getInstance().apply {
+                add(Calendar.DAY_OF_MONTH, 1)
+                set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+            }
+            kotlinx.coroutines.delay((midnight.timeInMillis - System.currentTimeMillis()).coerceAtLeast(1000))
+        }
+    }
     val ink = if (night) Color(0xFFEEF0FF) else Color(0xFF0F1B33)
     val softInk = if (night) Color(0xFFC6CCEE) else Color(0xFF3B4A6B)
     val surface = if (night) Color(0xFF19263E) else Color(0xFFFCFAF7)

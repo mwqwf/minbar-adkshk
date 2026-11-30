@@ -25,6 +25,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -57,7 +60,21 @@ fun AboutScreen(vm: AppViewModel) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Icon(Icons.Filled.Mic, null, Modifier.size(36.dp), tint = MaterialTheme.colorScheme.primary)
+        // أيقونة منبر الذهبية الرسمية نفسها (mipmap/ic_launcher) لا رمز ميكروفون عامّ.
+        val appIcon = remember(context) {
+            runCatching {
+                androidx.core.content.ContextCompat.getDrawable(context, com.ali.menbaradkshk.R.mipmap.ic_launcher)
+                    ?.toBitmap(192, 192)?.asImageBitmap()
+            }.getOrNull()
+        }
+        if (appIcon != null) {
+            androidx.compose.foundation.Image(
+                appIcon, contentDescription = "أيقونة منبر",
+                modifier = Modifier.size(72.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)),
+            )
+        } else {
+            Icon(Icons.Filled.Mic, null, Modifier.size(36.dp), tint = MaterialTheme.colorScheme.primary)
+        }
         Text(
             "منبر ادكصهك",
             style = MaterialTheme.typography.headlineSmall,

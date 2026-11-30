@@ -384,10 +384,7 @@ class DownloadQueueProcessor(private val context: Context) {
             .apply {
                 if (ongoing) setProgress(100, percent.coerceIn(0, 100), percent !in 0..100)
             }
-            .setSmallIcon(
-                if (ongoing) android.R.drawable.stat_sys_download
-                else android.R.drawable.stat_sys_download_done,
-            )
+            .setSmallIcon(com.ali.menbaradkshk.R.drawable.ic_stat_minbar)
             .setContentTitle("تحميل الدروس")
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))

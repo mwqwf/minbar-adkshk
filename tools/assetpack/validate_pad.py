@@ -25,7 +25,10 @@ def expected(raw):
         s = src.read(MAX_CATALOG + 1)
     if len(s) > MAX_CATALOG:
         raise ValueError("catalog too large")
-    cat = json.loads(s)
+    return catalog_inventory(json.loads(s))
+
+
+def catalog_inventory(cat):
     rows = cat["lessons"]
     if not rows or len(rows) != cat["counts"]["lessons"]:
         raise ValueError("missing or inconsistent catalog lessons")

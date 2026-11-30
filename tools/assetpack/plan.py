@@ -6,17 +6,57 @@
 الناتج: asset-packs/manifest.json — {packs:{core:[...], rest:[...], more:[...]}}.
 لا يُنزَّل هنا شيء؛ التنزيل في fetch.py (يجري في CI حيث الشبكة مجانية).
 """
-import json, os, sys, urllib.request
+import argparse
+import gzip
+import json
+import os
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+import urllib.request
+
+from validate_pad import MAX_CATALOG, catalog_inventory
 
 API = os.environ.get("MINBAR_API", "https://minbar-api.mushafak.workers.dev")
 CAP_CORE = int(os.environ.get("CORE_CAP_MB", "480")) * 1024 * 1024
 CAP_REST = int(os.environ.get("REST_CAP_MB", "492")) * 1024 * 1024
 CAP_MORE = int(os.environ.get("MORE_CAP_MB", "492")) * 1024 * 1024
-OUT = os.path.join(os.path.dirname(__file__), "..", "..", "asset-packs", "manifest.json")
+OUT = Path(__file__).resolve().parents[2] / "asset-packs" / "manifest.json"
 
-req = urllib.request.Request(API + "/v1/catalog", headers={"User-Agent": "Mozilla/5.0 minbar-assetpack"})
-cat = json.load(urllib.request.urlopen(req, timeout=120))
+
+def write_atomic(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=path.parent) as temp_dir:
+        temp_path = Path(temp_dir) / "ready"
+        temp_path.write_bytes(data)
+        temp_path.replace(path)
+
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--freeze-catalog", type=Path, help="احفظ في الحزمة نفس كتالوج خطة الصوت المضغوط")
+parser.add_argument("--from-snapshot", type=Path, help="خطّط من لقطة مضغوطة محددة في بناء دون شبكة")
+args = parser.parse_args()
+
+if args.from_snapshot:
+    source = gzip.open(args.from_snapshot, "rb")
+else:
+    req = urllib.request.Request(API + "/v1/catalog", headers={"User-Agent": "Mozilla/5.0 minbar-assetpack"})
+    source = urllib.request.urlopen(req, timeout=120)
+with source:
+    raw = source.read(MAX_CATALOG + 1)
+if len(raw) > MAX_CATALOG:
+    parser.exit(2, "تجاوز الكتالوج الحجم المسموح.\n")
+cat = json.loads(raw)
 lessons = [l for l in cat["lessons"] if l.get("sha256") and l.get("sizeBytes") and l.get("audioStatus", "ready") == "ready"]
+if args.freeze_catalog:
+    for field in ("categories", "subcategories", "lessons"):
+        rows = cat.get(field)
+        count = cat.get("counts", {}).get(field)
+        if not isinstance(rows, list) or type(count) is not int or count != len(rows):
+            parser.exit(2, f"لا تتطابق أعداد الكتالوج في {field}.\n")
+    _, sizes, missing = catalog_inventory(cat)
+    if missing or not all(sizes.values()) or len(lessons) != len(cat["lessons"]):
+        parser.exit(2, "تضم اللقطة درساً دون تسجيل جاهز موصوف بالحجم والبصمة.\n")
 lessons.sort(key=lambda l: (-(l.get("views") or 0), -(l.get("createdAtMs") or 0)))
 
 core, rest, more = [], [], []
@@ -38,7 +78,6 @@ for l in lessons:
         print("⛔ تجاوزت المكتبة سعة الحزم الثلاث (480+492+492 م.ب)", file=sys.stderr)
         sys.exit(2)
 
-os.makedirs(os.path.dirname(OUT), exist_ok=True)
 manifest = {
     "generatedAt": cat.get("generatedAt"),
     "coreBytes": used_core,
@@ -46,7 +85,9 @@ manifest = {
     "moreBytes": used_more,
     "packs": {"core": core, "rest": rest, "more": more},
 }
-json.dump(manifest, open(OUT, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+if args.freeze_catalog:
+    write_atomic(args.freeze_catalog, gzip.compress(raw, mtime=0))
+write_atomic(OUT, json.dumps(manifest, ensure_ascii=False, indent=1).encode("utf-8"))
 print(
     f"core={len(core)} files/{used_core/1e6:.1f}MB  "
     f"rest={len(rest)} files/{used_rest/1e6:.1f}MB  "

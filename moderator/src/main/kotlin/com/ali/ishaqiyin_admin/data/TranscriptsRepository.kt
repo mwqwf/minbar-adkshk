@@ -87,8 +87,9 @@ object TranscriptsRepository {
             sourceRef = row.optString("source_ref"),
             images = (0 until images.length()).mapNotNull { i ->
                 val o = images.optJSONObject(i) ?: return@mapNotNull null
-                val url = o.optString("url")
-                if (url.isEmpty()) null else TranscriptImage(o.optString("path"), url)
+                val path = o.optString("path")
+                val url = com.ali.ishaqiyin_admin.core.AdminPrivateMedia.url(path) ?: o.optString("url")
+                if (url.isEmpty()) null else TranscriptImage(path, url)
             },
             contributorName = row.optString("contributor_name"),
             updatedBy = "",
@@ -247,6 +248,7 @@ object TranscriptsRepository {
         keepImages: Boolean = true,
         refreshAfter: Boolean = true,
     ) {
+        if (keepImages && s.imagePaths.isNotEmpty()) MinbarAdminApi.requirePrivateMedia()
         val payload = org.json.JSONObject().put("keepImages", keepImages)
         if (editedText != null) payload.put("text", editedText.trim())
         if (editedBookTitle != null) payload.put("bookTitle", editedBookTitle.trim())
@@ -346,11 +348,10 @@ object TranscriptsRepository {
         val temp = java.io.File(context.cacheDir, "tx_${System.currentTimeMillis()}.jpg")
         temp.writeBytes(bytes)
         try {
-            MinbarAdminApi.upload("/admin/upload/$key", temp, contentType)
+            MinbarAdminApi.upload("/admin/upload/$key", temp, contentType).getString("key")
         } finally {
             temp.delete()
         }
-        key
     }
 
     /** مسارات الصور المحفوظة الآن للدرس كما في الخادم (بلا كاش) — 404 = لا نصّ. */
@@ -391,6 +392,7 @@ object TranscriptsRepository {
     ) {
         // ما كان محفوظاً قبل الكتابة — لحذف ما أُزيل من صوره بعدها.
         val before = runCatching { storedImagePaths(lessonId) }.getOrDefault(emptyList())
+        if (imagePaths.any(com.ali.ishaqiyin_admin.core.AdminPrivateMedia::privateKey)) MinbarAdminApi.requirePrivateMedia()
         val images = org.json.JSONArray()
         imagePaths.forEach { key ->
             images.put(org.json.JSONObject().put("path", key).put("url", MinbarAdminApi.mediaUrl(key)))

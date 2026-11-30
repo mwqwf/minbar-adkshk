@@ -667,9 +667,10 @@ class LessonUploadWorker(
                 UploadQueue.endTransfer()
             }
         }
-        lastUploadSha = response.optString("sha256")
-        UploadQueue.update(item.id) { it.copy(uploadedPath = key, uploadedSha = lastUploadSha) }
-        return "" to key
+        val storedKey = response.getString("key")
+        lastUploadSha = response.getString("sha256")
+        UploadQueue.update(item.id) { it.copy(uploadedPath = storedKey, uploadedSha = lastUploadSha) }
+        return "" to storedKey
     }
 
 
@@ -709,8 +710,8 @@ class LessonUploadWorker(
             temp.writeBytes(bytes)
             try {
                 val key = "images/lesson_transcripts/$lessonId/${item.queuedAtMs}_$index.jpg"
-                com.ali.ishaqiyin_admin.core.MinbarAdminApi.upload("/admin/upload/$key", temp, "image/jpeg")
-                uploadedKeys.add(key)
+                val receipt = com.ali.ishaqiyin_admin.core.MinbarAdminApi.upload("/admin/upload/$key", temp, "image/jpeg")
+                uploadedKeys.add(receipt.getString("key"))
             } finally {
                 temp.delete()
             }

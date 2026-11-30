@@ -1,6 +1,7 @@
 package com.ali.ishaqiyin_admin.data
 
 import android.util.Log
+import com.ali.ishaqiyin_admin.core.AdminPrivateMedia
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -82,19 +83,17 @@ object ChatMediaStore {
     @Volatile
     private var sweptStale = false
 
-    /** مفتاح ثابت للمرفق: مسار Storage إن وُجد، وإلّا الرابط (للرسائل القديمة). */
-    fun keyOf(att: ChatAttachment): String = att.path.ifEmpty { att.url }
+    private fun storageKey(att: ChatAttachment) = att.path.ifEmpty { att.url }
+    private fun scopedKey(att: ChatAttachment, account: String) = account + ":" + storageKey(att)
+    fun keyOf(att: ChatAttachment): String = scopedKey(att, AdminSession.accountKey())
 
-    private fun mediaDir(): File {
-        val dir = File(AppPrefs.context.filesDir, AdminSession.scopedName("chat_media"))
-        if (!dir.exists()) dir.mkdirs()
-        return dir
-    }
+    private fun mediaDir(account: String = AdminSession.accountKey()): File =
+        File(AppPrefs.context.filesDir, "chat_media_" + account).also { it.mkdirs() }
 
     /** اسم ملفّ محلّي فريد ومستقرّ: بصمة المفتاح + الامتداد الأصلي. */
     private fun localName(att: ChatAttachment): String {
         val digest = MessageDigest.getInstance("SHA-1")
-            .digest(keyOf(att).toByteArray())
+            .digest(storageKey(att).toByteArray())
             .joinToString("") { "%02x".format(java.util.Locale.ROOT, it) }
         val name = att.name
         val dot = name.lastIndexOf('.')
@@ -122,17 +121,19 @@ object ChatMediaStore {
         else -> ".bin"
     }
 
-    fun localFile(att: ChatAttachment): File = File(mediaDir(), localName(att))
+    private fun localFile(att: ChatAttachment, account: String = AdminSession.accountKey()): File =
+        File(mediaDir(account), localName(att))
 
     private fun flowOf(key: String): MutableStateFlow<MediaStatus> =
         flows.getOrPut(key) { MutableStateFlow(MediaStatus.idle) }
 
     fun statusOf(att: ChatAttachment): StateFlow<MediaStatus> {
-        val key = keyOf(att)
+        val account = AdminSession.accountKey()
+        val key = scopedKey(att, account)
         val existing = flows[key]
         if (existing != null) return existing
         val flow = flowOf(key)
-        scope.launch { hydrate(att, flow) }
+        scope.launch { hydrate(att, account, flow) }
         watchNetwork()
         sweepStaleTemp()
         return flow
@@ -166,14 +167,18 @@ object ChatMediaStore {
         scope.launch {
             NetworkMonitor.online.collect { online ->
                 if (!online) return@collect
-                pending.values.toList().forEach { att -> launch { download(att) } }
+                val account = AdminSession.accountKey()
+                pending.entries.toList().forEach { (key, att) ->
+                    if (key == scopedKey(att, account)) launch { download(att, account) }
+                }
             }
         }
     }
 
-    private suspend fun hydrate(att: ChatAttachment, flow: MutableStateFlow<MediaStatus>) {
+    private suspend fun hydrate(att: ChatAttachment, account: String, flow: MutableStateFlow<MediaStatus>) {
         runCatching {
-            val f = localFile(att)
+            if (account != AdminSession.accountKey()) return
+            val f = localFile(att, account)
             if (f.exists() && f.length() > 0) {
                 flow.value = MediaStatus(MediaState.Downloaded, file = f)
                 return
@@ -182,7 +187,7 @@ object ChatMediaStore {
             // الحجم المجهول (0) يُعامل كصغير للرسائل الصوتيّة تحديداً كي تُفتح فوراً.
             val small = att.size in 1..AUTO_DOWNLOAD_MAX_BYTES ||
                 (att.size == 0L && att.contentType.startsWith("audio/"))
-            if (small && AppPrefs.autoDownloadMedia) download(att)
+            if (small && AppPrefs.autoDownloadMedia) download(att, account)
         }
     }
 
@@ -194,14 +199,17 @@ object ChatMediaStore {
      * التسجيل ذرّي (`putIfAbsent` على مهمّة كسولة): الفحص ثمّ الإسناد
      * المنفصلان كانا يسمحان لخيطين بكتابة نفس ملفّ `.part` معاً فيفسد.
      */
-    suspend fun download(att: ChatAttachment): File? {
-        val key = keyOf(att)
+    suspend fun download(att: ChatAttachment): File? = download(att, AdminSession.accountKey())
+
+    private suspend fun download(att: ChatAttachment, account: String): File? {
+        if (account != AdminSession.accountKey()) return null
+        val key = scopedKey(att, account)
         val flow = flowOf(key)
         flow.value.file?.takeIf { it.exists() && it.length() > 0 }?.let { return it }
 
         val fresh = scope.async(start = CoroutineStart.LAZY) {
             try {
-                downloadInternal(att, flow)
+                downloadInternal(att, account, flow)
             } finally {
                 jobs.remove(key)
             }
@@ -222,9 +230,10 @@ object ChatMediaStore {
 
     private suspend fun downloadInternal(
         att: ChatAttachment,
+        account: String,
         flow: MutableStateFlow<MediaStatus>,
     ): File? = withContext(Dispatchers.IO) {
-        val target = localFile(att)
+        val target = localFile(att, account)
         val partial = File("${target.path}.part")
         flow.value = MediaStatus(MediaState.Downloading, progress = flow.value.progress)
 
@@ -233,8 +242,10 @@ object ChatMediaStore {
         for (attempt in 0 until 3) {
             if (attempt > 0) delay(1500L * attempt)
             try {
-                val file = downloadOverHttp(att, target, partial, flow)
-                pending.remove(keyOf(att))
+                if (account != AdminSession.accountKey()) throw HttpStatusException(401)
+                val file = downloadOverHttp(att, account, target, partial, flow)
+                if (account != AdminSession.accountKey()) throw HttpStatusException(401)
+                pending.remove(scopedKey(att, account))
                 flow.value = MediaStatus(MediaState.Downloaded, file = file)
                 return@withContext file
             } catch (io: IOException) {
@@ -252,9 +263,9 @@ object ChatMediaStore {
             }
         }
 
-        Log.d(TAG, "download failed for ${att.name}: $lastError")
+        Log.d(TAG, "media download failed: ${lastError?.javaClass?.simpleName}")
         val retryable = lastError is IOException
-        if (retryable) pending[keyOf(att)] = att else runCatching { partial.delete() }
+        if (retryable) pending[scopedKey(att, account)] = att else runCatching { partial.delete() }
         flow.value = MediaStatus(
             state = MediaState.Failed,
             progress = flow.value.progress,
@@ -271,6 +282,7 @@ object ChatMediaStore {
      */
     private fun downloadOverHttp(
         att: ChatAttachment,
+        account: String,
         target: File,
         partial: File,
         flow: MutableStateFlow<MediaStatus>,
@@ -289,11 +301,21 @@ object ChatMediaStore {
                 return target
             }
             val resumeFrom = partial.length().takeIf { it > 0L } ?: 0L
-            connection = (URL(att.url).openConnection() as HttpURLConnection).apply {
+            val privateUrl = AdminPrivateMedia.url(storageKey(att)) ?: AdminPrivateMedia.url(att.url)
+            val auth = privateUrl?.let {
+                if (AdminSession.token == null || AdminSession.accountKey() != account) throw HttpStatusException(401)
+                AdminPrivateMedia.sessionHeader(it, account)
+            }
+            connection = (URL(privateUrl ?: att.url).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 20_000
                 // مهلة قراءة سخيّة: الشبكات الضعيفة تتوقّف ثوانيَ ثم تستأنف.
                 readTimeout = 60_000
-                instanceFollowRedirects = true
+                instanceFollowRedirects = auth == null
+                if (auth != null) {
+                    useCaches = false
+                    setRequestProperty("Authorization", auth)
+                    setRequestProperty("Cache-Control", "no-store")
+                }
                 setRequestProperty("Accept-Encoding", "identity")
                 if (resumeFrom > 0L) setRequestProperty("Range", "bytes=$resumeFrom-")
                 connect()
@@ -302,6 +324,10 @@ object ChatMediaStore {
             if (code !in 200..299) throw HttpStatusException(code)
             // 206 = الخادم قبل الاستئناف؛ 200 مع طلب مدى = لا يدعمه فنبدأ من الصفر.
             val resuming = resumeFrom > 0L && code == 206
+            if (resuming && !connection.getHeaderField("Content-Range").orEmpty().startsWith("bytes $resumeFrom-")) {
+                partial.delete()
+                throw IOException("مدى استئناف غير صحيح.")
+            }
             if (resumeFrom > 0L && code == 200) partial.delete()
             val remaining = connection.getHeaderField("Content-Length")?.toLongOrNull() ?: 0L
             val alreadyHave = if (resuming) resumeFrom else 0L

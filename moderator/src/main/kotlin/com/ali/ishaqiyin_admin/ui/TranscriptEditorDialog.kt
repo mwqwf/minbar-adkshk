@@ -64,7 +64,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import coil3.compose.AsyncImage
 import com.ali.ishaqiyin_admin.data.TranscriptsRepository
 import com.ali.ishaqiyin_admin.data.arabicReason
 import com.ali.ishaqiyin_admin.util.ImageMerger
@@ -280,7 +279,7 @@ fun TranscriptEditorDialog(
                     .clickable { viewingImage = null },
                 contentAlignment = Alignment.Center,
             ) {
-                AsyncImage(
+                AdminMediaImage(
                     model = model,
                     contentDescription = "صورة الصفحة",
                     contentScale = ContentScale.FillWidth,
@@ -483,7 +482,7 @@ fun TranscriptEditorDialog(
                                 val image = images[i]
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Box(Modifier.size(92.dp)) {
-                                        AsyncImage(
+                                        AdminMediaImage(
                                             model = image.model,
                                             contentDescription = "صورة صفحة ${i + 1}",
                                             contentScale = ContentScale.Crop,

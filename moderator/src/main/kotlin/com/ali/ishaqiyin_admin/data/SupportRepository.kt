@@ -183,7 +183,7 @@ object SupportRepository {
 
     /** مفتاح مرفق في R2 → رابط قراءة عبر minbar-api. */
     suspend fun mediaUrl(path: String): String =
-        if (path.isEmpty()) "" else MinbarAdminApi.mediaUrl(path)
+        com.ali.ishaqiyin_admin.core.AdminPrivateMedia.url(path).orEmpty()
 
     suspend fun uploadReplyMedia(
         userUid: String,
@@ -193,7 +193,6 @@ object SupportRepository {
     ): String {
         val safeName = file.name.replace(Regex("[^\\p{L}\\p{N}._-]"), "_").takeLast(80)
         val key = "support/$threadId/${System.currentTimeMillis()}_$safeName"
-        MinbarAdminApi.upload("/admin/upload/$key", file, contentType)
-        return key
+        return MinbarAdminApi.upload("/admin/upload/$key", file, contentType).getString("key")
     }
 }

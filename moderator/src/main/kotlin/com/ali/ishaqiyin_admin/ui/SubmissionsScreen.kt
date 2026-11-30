@@ -76,7 +76,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import coil3.compose.AsyncImage
 import com.ali.ishaqiyin_admin.data.AdminRepository
 import com.ali.ishaqiyin_admin.data.Category
 import com.ali.ishaqiyin_admin.data.LessonSubmission
@@ -1856,7 +1855,7 @@ private fun SubmissionImagesRow(
                         color = MaterialTheme.colorScheme.primary,
                     )
                 } else {
-                    AsyncImage(
+                    AdminMediaImage(
                         model = url,
                         contentDescription = "صورة صفحة ${i + 1}",
                         contentScale = ContentScale.Crop,
@@ -1887,7 +1886,7 @@ fun FullscreenImageDialog(url: String, onDismiss: () -> Unit) {
                 .clickable { onDismiss() },
             contentAlignment = Alignment.Center,
         ) {
-            AsyncImage(
+            AdminMediaImage(
                 model = url,
                 contentDescription = "صورة الصفحة",
                 contentScale = ContentScale.FillWidth,

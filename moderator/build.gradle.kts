@@ -55,10 +55,12 @@ dependencies {
     val media3Version = "1.10.1"
     implementation("androidx.media3:media3-exoplayer:$media3Version")
     implementation("androidx.media3:media3-ui:$media3Version")
+    implementation("androidx.media3:media3-datasource-okhttp:$media3Version")
 
     // صور الأعضاء وصورة المجموعة (بديل cached_network_image).
     implementation("io.coil-kt.coil3:coil-compose:3.2.0")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.2.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     // قصّ صور صفحات الكتاب في محرر «النص المشروح».
     implementation("com.vanniktech:android-image-cropper:4.6.0")
 
@@ -70,6 +72,7 @@ dependencies {
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
 
+    testImplementation("junit:junit:4.13.2")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 
 }

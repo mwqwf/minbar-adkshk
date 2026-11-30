@@ -37,6 +37,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.MediaItem
+import androidx.media3.datasource.HttpDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import com.ali.ishaqiyin_admin.core.AdminPrivateMedia
+import com.ali.ishaqiyin_admin.data.AdminSession
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.delay
@@ -55,6 +60,10 @@ private val PREVIEW_SPEEDS = listOf(1f, 1.5f, 2f)
 class PreviewPlayerState internal constructor(private val player: ExoPlayer) {
     var playingId by mutableStateOf("")
         private set
+    var errorId by mutableStateOf("")
+        private set
+    var errorMessage by mutableStateOf("")
+        private set
     var playing by mutableStateOf(false)
         internal set
 
@@ -72,6 +81,8 @@ class PreviewPlayerState internal constructor(private val player: ExoPlayer) {
 
     fun toggle(id: String, url: String) {
         if (url.isEmpty()) return
+        errorId = ""
+        errorMessage = ""
         if (playingId == id) {
             // ⚠️ مشغّلٌ سقط في IDLE (خطأ شبكة/مصدر) لا يعمل بـ`play()` وحده: كان
             // النقر ثانيةً على المقطع نفسه لا يفعل شيئاً، فلا سبيل لإعادة المحاولة.
@@ -88,7 +99,13 @@ class PreviewPlayerState internal constructor(private val player: ExoPlayer) {
         playingId = id
         positionMs = 0L
         durationMs = 0L
-        player.setMediaItem(MediaItem.fromUri(url))
+        val privateUrl = AdminPrivateMedia.url(url)
+        if (privateUrl == null) {
+            player.setMediaItem(MediaItem.fromUri(url))
+        } else {
+            val factory = OkHttpDataSource.Factory(AdminPrivateMedia.client(AdminSession.accountKey()))
+            player.setMediaSource(ProgressiveMediaSource.Factory(factory).createMediaSource(MediaItem.fromUri(privateUrl)))
+        }
         player.prepare()
         player.setPlaybackSpeed(speed)
         player.play()
@@ -161,6 +178,14 @@ class PreviewPlayerState internal constructor(private val player: ExoPlayer) {
          * السكون فيُعيد النقر التالي تحضيره من جديد.
          */
         override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+            errorId = playingId
+            val status = generateSequence<Throwable>(error) { it.cause }
+                .filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode
+            errorMessage = when (status) {
+                401, 403 -> "لا تملك صلاحية سماع هذا المرفق."
+                404 -> "المقطع غير موجود."
+                else -> "تعذّر تشغيل المعاينة."
+            }
             playingId = ""
             playing = false
             positionMs = 0L
@@ -249,6 +274,10 @@ fun PreviewPlayerBar(
     id: String,
     modifier: Modifier = Modifier,
 ) {
+    if (state.errorId == id && state.errorMessage.isNotEmpty()) {
+        Text(state.errorMessage, color = MaterialTheme.colorScheme.error, modifier = modifier)
+        return
+    }
     if (state.playingId != id) return
     var dragging by remember { mutableStateOf(false) }
     var dragValue by remember { mutableFloatStateOf(0f) }

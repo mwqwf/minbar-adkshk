@@ -1,4 +1,4 @@
-# 🎁 بناء حزمة المتجر مع حزمتي الأصول (المكتبة كاملة دون إنترنت) — على شبكة GitHub لا شبكة المالك.
+# 🎁 بناء حزمة المتجر مع حزم الصوت الثلاث (المكتبة كاملة دون إنترنت) — على شبكة GitHub لا شبكة المالك.
 #
 # 🔐 **الشيفرة عامّة والأسرار خاصّة** — وهذا مضمون بأربعة حواجز:
 #   ١) المحفّز `workflow_dispatch` وحدَه: لا يشغّله إلا من له صلاحية الكتابة.
@@ -16,9 +16,8 @@ name: bundle-with-assets
 #    `versionCode` ⇒ تُبنى النسخة وتُوقَّع وتُنشر إلى الإنتاج بلا ضغطةٍ من أحد.
 #    للإصدار 42 يقتصر الدمج على البناء والتوقيع، ويُختار الاختبار الداخلي والترقية يدويًا.
 #    ⛔ والحارسُ الذي يمنع هذا من أن يكون كارثة هو **بوّابة رقم الإصدار** أدناه:
-#       لا يُبنى شيءٌ إلا إذا تغيّر `versionCode` فعلاً في هذه الدفعة. فتصحيحُ
-#       سطرٍ في README أو تعليقٍ في الشيفرة لا يُشعل نشراً، ولا تُرفع حزمةٌ
-#       برقمٍ مكرّر يرفضه Play أصلاً. ورفعُ الرقم فعلٌ واعٍ لا يقع سهواً.
+#       يُبنى الإصدار عند تغيّر `versionCode`. وللإصدار 42 تُعاد مراجعة التوقيع
+#       بعد إصلاح البناء بوضع [verify-bundle] في عنوان إيداع main.
 on:
   workflow_dispatch:
     inputs:
@@ -39,7 +38,9 @@ on:
   push:
     branches: [main]
     paths:
-      - "app/build.gradle.kts"   # لا يُوقظ السيرَ إلا ملفُّ رقم الإصدار نفسه
+      - "app/build.gradle.kts"
+      - "tools/assetpack/**"
+      - ".github/workflows/bundle-with-assets.yml"
 permissions:
   contents: read
 # ⛔ نشرٌ واحدٌ في كلّ لحظة: تشغيلتان متوازيتان تفتحان تحريرَين في Play
@@ -63,7 +64,7 @@ jobs:
       - id: check
         run: |
           set -euo pipefail
-          if [ "${{ github.event_name }}" != "push" ]; then
+          if [ "$GITHUB_EVENT_NAME" != "push" ]; then
             echo "🖐️ تشغيلٌ يدويّ — البوّابة مفتوحة بلا شرط."
             echo "go=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
@@ -72,8 +73,14 @@ jobs:
           prev=$(git show HEAD^:app/build.gradle.kts 2>/dev/null | read_code || echo "")
           echo "السابق: ${prev:-«لا سابق»} · الحالي: $cur"
           if [ -n "$prev" ] && [ "$prev" = "$cur" ]; then
-            echo "⏸️ رقم الإصدار لم يتغيّر — لا بناءَ ولا نشر. (هذا هو المقصود.)"
-            echo "go=false" >> "$GITHUB_OUTPUT"
+            subject=$(git log -1 --format=%s)
+            if [[ "$GITHUB_REF" == refs/heads/main && "$cur" == 42 && "$subject" == *'[verify-bundle]'* ]]; then
+              echo "طُلبت إعادة بناء الإصدار 42 للتحقق من الحزمة والتوقيع."
+              echo "go=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "رقم الإصدار لم يتغيّر."
+              echo "go=false" >> "$GITHUB_OUTPUT"
+            fi
           else
             # 📝 الدفع المباشر إلى main لا يمرّ بـpr-check، فالحارس هنا أيضاً.
             python3 tools/check_release_notes.py --base HEAD^
@@ -144,8 +151,10 @@ jobs:
         run: python3 tools/sync_readme_version.py --check
       - name: الاختبارات (بوّابةٌ قبل أيّ بناء — النشر إلى الإنتاج لا يحتمل تسرّب خلل)
         run: chmod +x gradlew && ./gradlew :app:testDebugUnitTest --no-daemon
-      - name: خطّة الحزمتين من الكتالوج
-        run: python3 tools/assetpack/plan.py
+      - name: تجميد الكتالوج وتخطيط حزم الصوت الثلاث
+        run: |
+          python3 tools/assetpack/test_plan.py
+          python3 tools/assetpack/plan.py --freeze-catalog app/src/main/assets/catalog/snapshot.jz
       - name: تنزيل الصوت من R2 (خروج مجاني)
         run: python3 tools/assetpack/fetch.py
       - name: مفتاح التوقيع (إن وُجد)
@@ -165,13 +174,12 @@ jobs:
         run: chmod +x gradlew && ./gradlew :app:bundleRelease --no-daemon
       - name: تحقّق
         run: |
-          set -e
+          set -eo pipefail
           AAB=$(ls app/build/outputs/bundle/release/*.aab | head -1)
           ls -la "$AAB"
           echo "::group::جرد الحزمة"
           unzip -l "$AAB" > /tmp/list.txt
-          echo "ملفّات الصوت: $(grep -c 'serving/.*\.ogg' /tmp/list.txt)"
-          echo "حزم الأصول: $(grep -oE '(core|rest)/assets/serving/' /tmp/list.txt | sort -u | xargs)"
+          python3 tools/assetpack/validate_pad.py --require-membership "$AAB" | tee "$RUNNER_TEMP/minbar-pad-report.json"
           echo "المعالجات: $(grep -oE 'lib/[a-z0-9_-]+/' /tmp/list.txt | sort -u | xargs)"
           echo "::endgroup::"
           echo "== التوقيع =="
@@ -189,6 +197,7 @@ jobs:
           a=$(grep -c 'serving/.*\.ogg' /tmp/list.txt)
           sha256sum "$AAB"
           echo "commit=$GITHUB_SHA · AAB SHA-256=$(sha256sum "$AAB" | cut -d' ' -f1)" >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/minbar-pad-report.json" >> "$GITHUB_STEP_SUMMARY"
           [ "$a" -ge 400 ] || { echo "⛔ ملفّات الصوت $a — الحزم ناقصة"; exit 1; }
       - name: محو المفتاح من العدّاء
         if: always()

@@ -53,7 +53,7 @@ sealed interface Route {
     data object Notifications : Route
     data object About : Route
     data object Admin : Route
-    data class AdhkarSection(val id: String) : Route
+    data class AdhkarSection(val id: String, val index: Int = 0) : Route
     data object AdhkarReminders : Route
     data object AdhkarFavorites : Route
 
@@ -533,6 +533,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     /// أوّل آية في كل صفحة — تُشتقّ من الفهرس مرّة، ويُبنى عليها
     /// «أي صفحة لأي آية» (بحث ثنائيّ) فيتبع العرض المصوَّر التلاوة.
+    private val _pageRanges = MutableStateFlow<List<IntRange>>(emptyList())
+    val pageRanges = _pageRanges.asStateFlow()
+
     private val _pageStarts = MutableStateFlow(IntArray(0))
     val pageStarts: StateFlow<IntArray> = _pageStarts.asStateFlow()
 
@@ -556,16 +559,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         // الفراغ يُظهر مؤشّر التحميل حتى يجهز تخطيط الرواية الصحيحة.
         if (_mushafRiwaya.value != riwaya) {
             _mushafPages.value = emptyList()
+            _pageRanges.value = emptyList()
             _mushafRiwaya.value = ""
         }
         viewModelScope.launch {
             runCatching {
                 val layout = mushaf.layout(riwaya)
+                if (_riwaya.value != riwaya) return@launch
+                _pageRanges.value = layout.textRanges
                 _mushafPages.value = layout.pages
                 _mushafFlatNumbering.value = layout.isFlat
                 _mushafAspect.value = layout.aspect
                 _mushafRiwaya.value = riwaya
             }.onFailure {
+                if (_riwaya.value != riwaya) return@launch
                 // وعند الفشل يبقى الفراغ: تخطيطٌ نصف محمَّل أسوأ من لا تخطيط.
                 _mushafPages.value = emptyList()
                 _mushafRiwaya.value = ""
@@ -576,6 +583,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     /// الرواية التي حُمِّلت إحداثياتها فعلاً — تمنع خلط مصحفٍ بآخر.
     private val _mushafRiwaya = MutableStateFlow("")
+    val mushafLayoutRiwaya = _mushafRiwaya.asStateFlow()
 
     /**
      * هل ترقيم إحداثيات المصحف المعروض **مسطّحٌ بعدّ حفص**؟

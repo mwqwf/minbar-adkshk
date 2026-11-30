@@ -222,6 +222,18 @@ fun AdhkarScreen(vm: AppViewModel) {
         com.ali.menbaradkshk.data.WirdCatalog.groups.map { Triple(it.id, it.title, it.subtitle) }
     }
 
+    val search = com.ali.menbaradkshk.util.normalizeArabic(query.trim())
+    val searchText = if (showSections && search.length >= 2) rememberWirdText(vm) else emptyList()
+    val hits = remember(search, searchText) {
+        if (search.length < 2) emptyList() else sections.flatMap { (id, _, _) ->
+            Adhkar.itemsFor(id).mapIndexedNotNull { index, raw ->
+                val entry = raw.resolve(searchText)
+                val searchable = com.ali.menbaradkshk.util.normalizeArabic(entry.text + " " + entry.source + " " + entry.note)
+                if (search in searchable) Triple(id, index, entry) else null
+            }
+        }
+    }
+
     // 🕒 «الأذكار تعرف وقتها»: الصفحة كانت تعرض الأقسام كلّها على حال واحدة
     // في كل ساعة، والتطبيق يعرف الساعة. فيُقدَّم ذكرُ الوقت بطاقةً أولى —
     // **تقديمٌ لا حذف**: البقيّة تحته كما هي بلا تغيير.
@@ -330,8 +342,13 @@ fun AdhkarScreen(vm: AppViewModel) {
         }
         if (showSections) item(key = "search-sections") {
             androidx.compose.material3.OutlinedTextField(query, { query = it },
-                label = { Text("ابحث في أقسام الأذكار") }, singleLine = true,
+                label = { Text("ابحث في الأذكار والأقسام") }, singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp))
+        }
+        if (showSections) items(hits, key = { (id, index, _) -> "$id:$index" }) { (id, index, entry) ->
+            ListItem(modifier = Modifier.clickable { vm.open(Route.AdhkarSection(id, index)) },
+                headlineContent = { Text(entry.text, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                supportingContent = { Text(Adhkar.titleFor(id) + " · " + entry.source) })
         }
         if (showSections) items(sections.filter { query.isBlank() || it.second.contains(query.trim()) }, key = { it.first }) { (id, title, subtitle) ->
             val items = remember(id) { Adhkar.itemsFor(id) }
@@ -386,7 +403,7 @@ fun AdhkarScreen(vm: AppViewModel) {
         }
         item(key = "note") {
             Text(
-                "الأذكار كلّها ثابتة في الصحيحين أو صحّحها أهل العلم، ومذكورٌ تخريج كلّ ذكر معه.",
+                "يمكنك قراءة مصدر كلّ ذكر في بطاقته.",
                 modifier = Modifier.fillMaxWidth().padding(20.dp),
                 textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.bodySmall,
@@ -417,7 +434,7 @@ private fun Dhikr.resolve(texts: List<String>): Dhikr {
 }
 
 @Composable
-fun AdhkarSectionScreen(vm: AppViewModel, sectionId: String) {
+fun AdhkarSectionScreen(vm: AppViewModel, sectionId: String, initialIndex: Int) {
     val revision by vm.store.revision.collectAsState()
     val text = rememberWirdText(vm)
     val items = remember(sectionId, text) { Adhkar.itemsFor(sectionId).map { it.resolve(text) } }
@@ -513,6 +530,7 @@ fun AdhkarSectionScreen(vm: AppViewModel, sectionId: String) {
         }
 
         LazyColumn(
+            state = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = initialIndex.coerceIn(0, items.lastIndex.coerceAtLeast(0))),
             modifier = Modifier
                 .weight(1f)
                 // 🔍 طريقة تكبير ثانية: الإصبعان. الأزرار تكفي من يعرفها،

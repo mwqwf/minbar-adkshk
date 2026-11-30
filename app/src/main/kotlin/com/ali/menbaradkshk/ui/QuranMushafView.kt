@@ -1,5 +1,7 @@
 package com.ali.menbaradkshk.ui
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -61,6 +63,8 @@ fun QuranMushafView(
     /// يجوز أن يفترقا: صفحة رواية تحت إحداثيات أخرى إطارٌ على آية غيرها.
     riwayaId: String,
     pages: List<IntArray>,
+    text: List<String>,
+    ranges: List<IntRange>,
     /// نسبة عرض صفحة هذه الرواية إلى ارتفاعها — تختلف بينها بعد قصّ
     /// الهوامش، وأيّ خطأ فيها يُزيح مستطيلات الآيات عن مواضعها.
     pageAspect: Float,
@@ -129,6 +133,10 @@ fun QuranMushafView(
             pageAspect = pageAspect,
             pageNumber = index + 1,
             rects = pages.getOrElse(index) { IntArray(0) },
+            fallbackText = remember(index, ranges, text) {
+                val range = ranges.getOrNull(index)
+                if (range == null || range.last >= text.size) "" else range.joinToString(" ۝ ") { text[it] }
+            },
             activeAyah = activeAyah,
             localPath = localPage(index + 1),
             onAyahTap = onAyahTap,
@@ -143,6 +151,7 @@ private fun MushafPage(
     pageAspect: Float,
     pageNumber: Int,
     rects: IntArray,
+    fallbackText: String,
     activeAyah: Int,
     localPath: String?,
     onAyahTap: (Int) -> Unit,
@@ -315,21 +324,22 @@ private fun MushafPage(
         // وهما **خارج** الطبقة المحوَّلة كي لا يكبّرهما التكبير ولا يزيحهما
         // السحب فتخرجا مع الصفحة.
         when (imageState) {
-            is AsyncImagePainter.State.Loading -> CircularProgressIndicator()
-            is AsyncImagePainter.State.Error -> Column(
+            is AsyncImagePainter.State.Success -> Unit
+            else -> Column(
                 modifier = Modifier.padding(32.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(
-                    "تعذّر جلب صفحة $pageNumber — تحقّق من الاتصال",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-                TextButton(onClick = { retryKey += 1 }) { Text("إعادة المحاولة") }
-                TextButton(onClick = onChromeToggle) { Text("أظهر الأدوات") }
+                if (fallbackText.isNotBlank()) {
+                    Text(fallbackText, modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                        color = ink, fontFamily = Amiri,
+                        style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+                }
+                if (imageState is AsyncImagePainter.State.Error) {
+                    Text("تعذّر جلب صورة الصفحة $pageNumber", color = ink)
+                    TextButton(onClick = { retryKey += 1 }) { Text("إعادة المحاولة", color = ink) }
+                    TextButton(onClick = onChromeToggle) { Text("أظهر الأدوات", color = ink) }
+                } else if (fallbackText.isBlank()) CircularProgressIndicator()
             }
-            else -> Unit
         }
     }
 }

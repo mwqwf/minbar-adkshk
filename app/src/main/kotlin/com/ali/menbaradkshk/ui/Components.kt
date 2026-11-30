@@ -153,7 +153,6 @@ fun AudioItem(
     val durMs = remember(revision, lesson.id, lesson.durationMs) {
         lesson.durationMs.takeIf { it > 0L } ?: vm.store.duration(lesson.id)
     }
-    val favorite = remember(revision, lesson.id) { vm.store.isFavorite(lesson.id) }
     val savedPos = remember(revision, lesson.id, active) { vm.store.position(lesson.id) }
     val completed = remember(revision, lesson.id) { vm.store.isCompleted(lesson.id) }
     val listenedLabel = listeningRowStatus(completed, savedPos, active)
@@ -246,26 +245,6 @@ fun AudioItem(
                     }
                 }
                 if (showActions) {
-                    // ↩️ الإزالة من المفضّلة فعلٌ رخيص قابل للرجوع: يُنفَّذ فوراً
-                    // ومعه «تراجع» يعيد الدرس إلى **موضعه**، بلا حوار يسأل عن
-                    // كل نقرة قلب. الإضافة لا تحتاج شيئاً أصلاً.
-                    IconButton(onClick = {
-                        if (favorite) {
-                            vm.removeFavoriteWithUndo(lesson.id, lesson.displayTitle)
-                        } else {
-                            vm.toggleFavorite(lesson.id)
-                        }
-                    }) {
-                        Icon(
-                            if (favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                            contentDescription = if (favorite) "إزالة من المفضّلة" else "إضافة للمفضّلة",
-                            tint = if (favorite) {
-                                brandTintOnSurface(FavoriteRed)
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        )
-                    }
                     DownloadButton(vm, lesson, size = 38.dp)
                     Spacer(Modifier.width(4.dp))
                     IconButton(onClick = { shareLesson(context, vm, lesson) }) {

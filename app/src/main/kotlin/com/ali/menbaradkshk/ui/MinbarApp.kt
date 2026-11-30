@@ -93,7 +93,7 @@ private fun routeStateKey(route: Route): String = when (route) {
     Route.Home -> "Home"
     Route.Library -> "Library"
     Route.Adhkar -> "Adhkar"
-    is Route.AdhkarSection -> "AdhkarSection:${route.id}"
+    is Route.AdhkarSection -> "AdhkarSection:${route.id}:${route.index}"
     Route.AdhkarReminders -> "AdhkarReminders"
     Route.AdhkarFavorites -> "AdhkarFavorites"
     is Route.Tasbih -> "Tasbih:${route.section}:${route.index}"
@@ -529,7 +529,7 @@ fun MinbarApp(vm: AppViewModel, requestNotifications: () -> Unit) {
                 Route.Home -> HomeScreen(vm, content, playback)
                 Route.Library -> LibraryScreen(vm, content)
                 Route.Adhkar -> WirdAppearance(vm.store) { AdhkarScreen(vm) }
-                is Route.AdhkarSection -> WirdAppearance(vm.store) { AdhkarSectionScreen(vm, current.id) }
+                is Route.AdhkarSection -> WirdAppearance(vm.store) { AdhkarSectionScreen(vm, current.id, current.index) }
                 Route.AdhkarReminders -> WirdAppearance(vm.store) { AdhkarRemindersScreen(vm, requestNotifications) }
                 Route.AdhkarFavorites -> WirdAppearance(vm.store) { AdhkarFavoritesScreen(vm) }
                 is Route.Tasbih -> WirdAppearance(vm.store) { TasbihScreen(vm, current.section, current.index) }

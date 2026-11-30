@@ -1436,6 +1436,8 @@ private fun QuranReaderContent(vm: AppViewModel, surahNumber: Int, startAyah: In
     } == true
 
     val mushafPages by vm.mushafPages.collectAsState()
+    val ranges by vm.pageRanges.collectAsState()
+    val layoutRiwaya by vm.mushafLayoutRiwaya.collectAsState()
     /// ظهور الأشرطة في العرض المصوَّر — تُبدَّل بنقرةٍ على الصفحة، وتبدأ
     /// **مخفيّة** كي يرى القارئ المصحف أوّل ما يفتحه لا الأدوات.
     var chromeVisible by rememberSaveable(surahNumber) { mutableStateOf(false) }
@@ -1592,7 +1594,7 @@ private fun QuranReaderContent(vm: AppViewModel, surahNumber: Int, startAyah: In
                     handledPageStart = startAyah ?: Int.MIN_VALUE
                     vm.setQuranImageMode(true)
                 } else {
-                    val first = com.ali.menbaradkshk.data.MushafGeometry
+                    val first = ranges.getOrNull(currentPage.coerceAtLeast(1) - 1)?.first ?: com.ali.menbaradkshk.data.MushafGeometry
                         .firstAyahOfPage(pageStarts, currentPage.coerceAtLeast(1))
                     vm.setQuranImageMode(false)
                     // الصفحة قد تكون في سورة أخرى (تُفتح شاشتها)، وإلا فيكفي
@@ -1614,7 +1616,7 @@ private fun QuranReaderContent(vm: AppViewModel, surahNumber: Int, startAyah: In
         if (!imageMode || chromeVisible) HorizontalDivider()
 
         if (imageMode) {
-            if (mushafPages.isEmpty() || pageStarts.isEmpty()) {
+            if (layoutRiwaya != riwaya.id || mushafPages.isEmpty() || pageStarts.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
@@ -1655,13 +1657,15 @@ private fun QuranReaderContent(vm: AppViewModel, surahNumber: Int, startAyah: In
                     modifier = Modifier.weight(1f),
                     riwayaId = riwaya.id,
                     pages = mushafPages,
+                    text = text,
+                    ranges = ranges,
                     pageAspect = mushafAspect,
                     pageStarts = pageStarts,
                     initialPage = if (currentPage > 0) {
                         currentPage
                     } else {
-                        com.ali.menbaradkshk.data.MushafGeometry
-                            .pageOfRef(mushafPages, mushafRef)
+                        ranges.indexOfFirst { anchor in it }.takeIf { it >= 0 }?.plus(1)
+                            ?: com.ali.menbaradkshk.data.MushafGeometry.pageOfRef(mushafPages, mushafRef)
                             .takeIf { it > 0 }
                             ?: com.ali.menbaradkshk.data.MushafGeometry
                                 .pageOfAyah(pageStarts, anchor)
@@ -1693,7 +1697,7 @@ private fun QuranReaderContent(vm: AppViewModel, surahNumber: Int, startAyah: In
                         currentPage = page
                         // موضع القراءة يُحفظ من المصوَّر أيضاً، فـ«تابع
                         // القراءة» يعمل مهما كان النمط الذي يقرأ به.
-                        val flat = com.ali.menbaradkshk.data.MushafGeometry
+                        val flat = ranges.getOrNull(page - 1)?.first ?: com.ali.menbaradkshk.data.MushafGeometry
                             .firstAyahOfPage(pageStarts, page)
                         vm.store.setQuranLastAyah(flat)
                         // وعدّ صفحات الوِرد من مسار الحفظ نفسه.

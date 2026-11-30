@@ -14,7 +14,7 @@ name: bundle-with-assets
 #
 # 🚀 **الدمج ينشر** (أمر المالك 2026-09-13): دمجُ طلبِ سحبٍ في `main` يرفع
 #    `versionCode` ⇒ تُبنى النسخة وتُوقَّع وتُنشر إلى الإنتاج بلا ضغطةٍ من أحد.
-#    للإصدار 42 مسار خاص موضح في docs/PROJECT_STATE.md.
+#    للإصدار 42 يقتصر الدمج على البناء والتوقيع، ويُختار الاختبار الداخلي والترقية يدويًا.
 #    ⛔ والحارسُ الذي يمنع هذا من أن يكون كارثة هو **بوّابة رقم الإصدار** أدناه:
 #       لا يُبنى شيءٌ إلا إذا تغيّر `versionCode` فعلاً في هذه الدفعة. فتصحيحُ
 #       سطرٍ في README أو تعليقٍ في الشيفرة لا يُشعل نشراً، ولا تُرفع حزمةٌ
@@ -99,7 +99,9 @@ jobs:
             mode=verify
           elif [[ "$code" == 42 ]]; then
             case "$GITHUB_EVENT_NAME/$REQUESTED_TRACK" in
-              push/*) mode=hold ;;
+              push/*)
+                [[ "$GITHUB_REF" == refs/heads/main ]]
+                mode=verify ;;
               workflow_dispatch/internal)
                 [[ "$VERIFY_RUN" =~ ^[0-9]+$ && "$TESTED_SHA256" =~ ^[A-Fa-f0-9]{64}$ ]] || {
                   echo "يتطلب الاختبار رقم تشغيل البناء الموقّع وبصمة الحزمة"; exit 1;
@@ -115,7 +117,6 @@ jobs:
           fi
           echo "mode=$mode" >> "$GITHUB_OUTPUT"
           echo "code=$code" >> "$GITHUB_OUTPUT"
-          if [[ "$mode" == hold ]]; then echo "الإصدار 42 ينتظر الاختبار الداخلي والترقية الصريحة."; fi
 
   bundle:
     needs: gate
@@ -133,6 +134,8 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ needs.gate.outputs.mode == 'verify' || github.ref != 'refs/heads/main' }}
       - name: التحقق من وجود اعتماد توقيع الإصدار
         if: needs.gate.outputs.mode != 'legacy'
         run: |
@@ -230,7 +233,8 @@ jobs:
           set -euo pipefail
           run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$VERIFY_RUN")
           source=$(jq -er --arg repo "$GITHUB_REPOSITORY" '
-            select(.event == "workflow_dispatch" and .conclusion == "success"
+            select((.event == "workflow_dispatch" or (.event == "push" and .head_branch == "main"))
+              and .conclusion == "success"
               and .head_repository.full_name == $repo
               and (.path | split("@")[0]) == ".github/workflows/bundle-with-assets.yml")
             | .head_sha' <<< "$run")

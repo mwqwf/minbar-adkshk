@@ -784,6 +784,11 @@ class LocalStore private constructor(context: Context) {
     // ---- 🕌 تفضيلات المصحف ----
 
     /// الرواية المختارة — حفص افتراضاً (الرواية الرئيسيّة).
+    fun readerWarmth() = long("reader_warmth").toInt().coerceIn(0, 30)
+    fun setReaderWarmth(value: Int) = write { putLong("reader_warmth", value.coerceIn(0, 30).toLong()) }
+    fun readerBrightness() = long("reader_brightness").toInt().coerceIn(0, 100)
+    fun setReaderBrightness(value: Int) = write { putLong("reader_brightness", value.coerceIn(0, 100).toLong()) }
+
     fun readerTheme(night: Boolean) = string("reader_theme_$night")
     fun setReaderTheme(night: Boolean, id: String) = write { putString("reader_theme_$night", id) }
 

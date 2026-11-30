@@ -661,6 +661,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         surah: com.ali.menbaradkshk.data.Surah,
         reciter: com.ali.menbaradkshk.data.Reciter,
         fromAyah: Int = 1,
+        throughAyah: Int? = null,
     ) {
         fun source(ayah: Int, remote: String): String =
             quranDownloads.localAyah(reciter.id, surah.number, ayah)
@@ -690,7 +691,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             // بناء القائمة يلمس القرص لكل آية (٢٨٦ نداءً في البقرة) بحثاً عن
             // الملفّ المنزَّل، فلا يجوز أن يقع على خيط الواجهة من نقرة الآية.
             val items = withContext(Dispatchers.IO) {
-                (1..surah.ayahs).map { ayah ->
+                val range = if (throughAyah == null) 1..surah.ayahs else fromAyah..throughAyah
+                range.map { ayah ->
                     com.ali.menbaradkshk.media.PlaybackController.quranItem(
                         id = "${surah.number}:$ayah",
                         url = source(ayah, reciter.ayahUrl(surah.number, ayah)),
@@ -699,7 +701,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
             }
-            playback.playQuran(items, (fromAyah - 1).coerceIn(0, items.lastIndex))
+            playback.playQuran(items, if (throughAyah != null) 0 else (fromAyah - 1).coerceIn(0, items.lastIndex))
+        }
+    }
+
+    fun playDhikr(verses: IntRange) {
+        viewModelScope.launch {
+            val catalog = quran.index()
+            val surah = catalog.surahAt(verses.first)
+            val reading = catalog.riwaya(riwaya.value)
+            val reciter = reading.reciters.firstOrNull { it.perAyah && it.id == store.quranReciter(reading.id) }
+                ?: reading.reciters.firstOrNull { it.perAyah }
+            if (reciter == null) showMessage("لا توجد تلاوة آية بآية لهذه الرواية")
+            else playQuran(surah, reciter, verses.first - surah.start + 1, verses.last - surah.start + 1)
         }
     }
 

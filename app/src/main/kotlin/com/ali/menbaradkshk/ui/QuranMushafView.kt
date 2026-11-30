@@ -188,6 +188,7 @@ private fun MushafPage(
     Box(
         Modifier
             .fillMaxSize()
+            .mushafWarmth(LocalPaperWarmth.current)
             .background(androidx.compose.ui.graphics.Color(paper.paper))
             .padding(paper.layout.insetDp.dp)
             // ⚠️ التحويل **مقيَّد بحال التكبير**: `transformable` يبتلع السحب

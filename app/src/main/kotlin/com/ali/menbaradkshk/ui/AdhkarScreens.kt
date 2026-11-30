@@ -23,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Check
@@ -543,7 +544,8 @@ fun AdhkarSectionScreen(vm: AppViewModel, sectionId: String) {
                     onZoom = { zoomed = index },
                     onShare = { shareDhikr(context, items[index]) },
                     onFavorite = { vm.store.toggleAdhkarFavorite(sectionId, index) },
-                    onTasbih = { vm.open(Route.Tasbih(sectionId, index)) },
+                    onListen = vm::playDhikr,
+                onTasbih = { vm.open(Route.Tasbih(sectionId, index)) },
                 )
             }
         }
@@ -711,6 +713,7 @@ private fun DhikrCard(
     onZoom: () -> Unit,
     favorite: Boolean = false,
     onFavorite: () -> Unit = {},
+    onListen: (IntRange) -> Unit,
     onTasbih: () -> Unit = {},
 ) {
     val target = dhikr.repeat.toLong()
@@ -779,6 +782,11 @@ private fun DhikrCard(
                             color = if (finished) Teal else MaterialTheme.colorScheme.onSurfaceVariant,
                             fontWeight = FontWeight.Bold,
                         )
+                    }
+                }
+                dhikr.verses?.let { verses ->
+                    IconButton(onClick = { onListen(verses) }) {
+                        Icon(Icons.Filled.PlayArrow, "استمع إلى الآيات")
                     }
                 }
                 // ⭐ المفضّلة: تجمع أذكارك في صفحةٍ واحدة من بيت الأذكار.
@@ -1111,6 +1119,7 @@ fun AdhkarFavoritesScreen(vm: AppViewModel) {
                 onZoom = { vm.open(Route.AdhkarSection(section)) },
                 onShare = { shareDhikr(context, dhikr) },
                 onFavorite = { vm.store.toggleAdhkarFavorite(section, index) },
+                onListen = vm::playDhikr,
                 onTasbih = { vm.open(Route.Tasbih(section, index)) },
             )
         }

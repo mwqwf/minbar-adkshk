@@ -37,7 +37,6 @@ private class ME(
     val repeat: Int = 1,
     val note: String = "",
     val source: String = "",
-    val verses: IntRange? = null,
 )
 
 object Adhkar {

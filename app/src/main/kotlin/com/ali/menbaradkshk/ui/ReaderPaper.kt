@@ -5,6 +5,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -18,13 +22,38 @@ internal val LocalReaderPaper = staticCompositionLocalOf { MushafThemes.PAPER_FR
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ReaderPaperPicker(selected: MushafTheme, onSelect: (MushafTheme) -> Unit, onClose: () -> Unit) {
+internal fun ReaderPaperPicker(store: com.ali.menbaradkshk.data.LocalStore, selected: MushafTheme, onSelect: (MushafTheme) -> Unit, onClose: () -> Unit) {
     val names = listOf("ورق مؤطّر", "صفحة عائمة", "حبر صافٍ", "بنّي دافئ", "ليل أردوازي",
         "أبيض", "رقّ", "بني فاتح", "رملي", "أخضر فاتح", "وردي", "حجري",
         "أسود", "أخضر داكن", "فحمي", "تباين عالٍ")
     ModalBottomSheet(onDismissRequest = onClose) {
         Text("مظهر المصحف", Modifier.padding(16.dp), style = MaterialTheme.typography.titleLarge)
         LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
+            item {
+                var warmth by remember { mutableFloatStateOf(store.readerWarmth().toFloat()) }
+                var brightness by remember { mutableFloatStateOf(store.readerBrightness().toFloat()) }
+                Text("دفء الورق")
+                Slider(warmth, { warmth = it }, valueRange = 0f..30f,
+                    onValueChangeFinished = { store.setReaderWarmth(warmth.toInt()) })
+                Text(if (brightness < 1f) "سطوع الشاشة · تلقائي" else "سطوع الشاشة")
+                Slider(brightness, { brightness = it }, valueRange = 0f..100f,
+                    onValueChangeFinished = { store.setReaderBrightness(brightness.toInt()) })
+            }
+            item {
+                var customize by remember { mutableStateOf(false) }
+                TextButton(onClick = { customize = !customize }) { Text("تخصيص الورق والحبر والزينة") }
+                if (customize) {
+                    var paper by remember { mutableIntStateOf(0) }
+                    val inks = MushafThemes.inksFor(paper)
+                    val accents = MushafThemes.accentsFor(paper)
+                    var ink by remember(paper) { mutableIntStateOf(inks.first()) }
+                    var accent by remember(paper) { mutableIntStateOf(accents.first()) }
+                    ReaderSwatches("الورق", MushafThemes.PAPERS, MushafThemes.PAPERS.indices.toList(), paper) { paper = it }
+                    ReaderSwatches("الحبر", MushafThemes.INKS, inks, ink) { ink = it }
+                    ReaderSwatches("الزينة", MushafThemes.ACCENTS, accents, accent) { accent = it }
+                    TextButton(onClick = { MushafThemes.custom(paper, ink, accent)?.let(onSelect) }) { Text("تطبيق الألوان") }
+                }
+            }
             items(MushafThemes.BUILT_IN, key = { it.id }) { theme ->
                 Surface(onClick = { onSelect(theme) }, modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
                     color = Color(theme.paper), contentColor = Color(theme.ink), shape = MaterialTheme.shapes.medium) {
@@ -32,6 +61,22 @@ internal fun ReaderPaperPicker(selected: MushafTheme, onSelect: (MushafTheme) ->
                         RadioButton(selected = selected == theme, onClick = null)
                         Text(names[MushafThemes.BUILT_IN.indexOf(theme)], Modifier.padding(start = 12.dp))
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReaderSwatches(label: String, colors: List<Int>, indices: List<Int>, selected: Int, onSelect: (Int) -> Unit) {
+    Text(label)
+    androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        items(indices) { index ->
+            Surface(onClick = { onSelect(index) }, modifier = Modifier.size(48.dp),
+                shape = MaterialTheme.shapes.small, color = Color(colors[index]),
+                border = androidx.compose.foundation.BorderStroke(if (index == selected) 3.dp else 1.dp, MaterialTheme.colorScheme.outline)) {
+                Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
+                    Text((index + 1).toString(), color = if (MushafContrast.luminance(colors[index]) > .4) Color.Black else Color.White)
                 }
             }
         }
@@ -125,4 +170,18 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPageChrome(layo
         }
         else -> Unit
     }
+}
+
+internal val LocalPaperWarmth = staticCompositionLocalOf { 0 }
+
+fun Modifier.mushafWarmth(warmthPercent: Int): Modifier {
+    if (warmthPercent <= 0) return this
+    val w = warmthPercent.coerceIn(MushafThemes.WARMTH_MIN, MushafThemes.WARMTH_MAX) / 100f
+    val tint = Color(1f, 1f - w * 0.12f, 1f - w, 1f)
+    return this
+        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            drawRect(color = tint, blendMode = BlendMode.Multiply)
+        }
 }

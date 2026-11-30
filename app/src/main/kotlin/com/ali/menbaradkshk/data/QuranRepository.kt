@@ -46,10 +46,10 @@ class QuranRepository private constructor(context: Context) {
      */
     suspend fun text(riwayaId: String): List<String> {
         texts[riwayaId]?.let { return it }
+        val riwaya = index().riwayat.firstOrNull { it.id == riwayaId }
+            ?: throw IllegalArgumentException("رواية غير معروفة: $riwayaId")
         return loadLock.withLock {
             texts[riwayaId] ?: run {
-                val riwaya = index().riwayat.firstOrNull { it.id == riwayaId }
-                    ?: throw IllegalArgumentException("رواية غير معروفة: $riwayaId")
                 val parsed = withContext(Dispatchers.IO) {
                     parseText(readAsset("$DIR/${riwaya.textAsset}"))
                 }

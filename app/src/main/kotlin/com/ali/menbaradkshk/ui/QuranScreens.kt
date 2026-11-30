@@ -1280,8 +1280,22 @@ fun QuranSurahScreen(
         MushafThemes.decode(vm.store.readerTheme(night), if (night) MushafThemes.BROWN_WARM else MushafThemes.PAPER_FRAMED)
     }
     var picker by rememberSaveable { mutableStateOf(false) }
-    if (picker) ReaderPaperPicker(paper, { vm.store.setReaderTheme(night, it.id); picker = false }, { picker = false })
-    androidx.compose.runtime.CompositionLocalProvider(LocalReaderPaper provides paper) {
+    if (picker) ReaderPaperPicker(vm.store, paper, { vm.store.setReaderTheme(night, it.id); picker = false }, { picker = false })
+    val screen = androidx.compose.ui.platform.LocalView.current
+    val brightness = remember(revision) { vm.store.readerBrightness() }
+    androidx.compose.runtime.DisposableEffect(screen, brightness) {
+        val window = generateSequence(screen.context) { (it as? android.content.ContextWrapper)?.baseContext }
+            .filterIsInstance<android.app.Activity>().firstOrNull()?.window
+        val original = window?.attributes?.screenBrightness
+        if (window != null && brightness > 0) window.attributes = window.attributes.also {
+            it.screenBrightness = brightness.coerceAtLeast(10) / 100f
+        }
+        onDispose { if (window != null && original != null && brightness > 0) {
+            window.attributes = window.attributes.also { it.screenBrightness = original }
+        } }
+    }
+    androidx.compose.runtime.CompositionLocalProvider(LocalReaderPaper provides paper,
+        LocalPaperWarmth provides remember(revision) { vm.store.readerWarmth() }) {
         QuranReaderContent(vm, surahNumber, startAyah, playback, openId, onPaper = { picker = true })
     }
 }
@@ -1692,7 +1706,7 @@ private fun QuranReaderContent(vm: AppViewModel, surahNumber: Int, startAyah: In
         LazyColumn(
             state = listState,
             // 🤏 التكبير بالإصبعين على النصّ كلّه — انظر [pinchToZoomFont].
-            modifier = Modifier.fillMaxSize().background(Color(LocalReaderPaper.current.paper)).pinchToZoomFont { factor ->
+            modifier = Modifier.fillMaxSize().mushafWarmth(LocalPaperWarmth.current).background(Color(LocalReaderPaper.current.paper)).pinchToZoomFont { factor ->
                 vm.store.setQuranFontSp(vm.store.quranFontSp() * factor)
             },
             contentPadding = PaddingValues(bottom = 32.dp),

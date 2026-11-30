@@ -159,7 +159,13 @@ fun SupportThreadScreen(
                             // ⚠️ الفشل لا يُبتلع: كان الرجوع يقع في الحالين، فيظنّ
                             // صاحب المحادثة أنّها حُذفت وهي باقية عند الخادم.
                             runCatching { repository.deleteThread(thread.id) }
-                                .onSuccess { onBack() }
+                                .onSuccess { cleanupPending ->
+                                    if (cleanupPending) android.widget.Toast.makeText(
+                                        context, "حُذفت المحادثة، ويكمل الخادم حذف مرفقاتها.",
+                                        android.widget.Toast.LENGTH_LONG,
+                                    ).show()
+                                    onBack()
+                                }
                                 .onFailure { failure ->
                                     if (failure is kotlinx.coroutines.CancellationException) return@onFailure
                                     android.widget.Toast.makeText(

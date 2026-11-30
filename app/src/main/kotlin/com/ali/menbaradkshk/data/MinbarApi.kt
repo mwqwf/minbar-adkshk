@@ -286,10 +286,10 @@ object MinbarApi {
         JSONObject(requestUser(context, path, "POST", body.toString()).ifBlank { "{}" })
     fun putUser(context: Context, path: String, body: JSONObject): JSONObject =
         JSONObject(requestUser(context, path, "PUT", body.toString()).ifBlank { "{}" })
-    fun deleteUser(context: Context, path: String) {
+    fun deleteUser(context: Context, path: String): Boolean {
         val receipt = JSONObject(requestUser(context, path, "DELETE", null).ifBlank { "{}" })
         // Unlike optBoolean(), opt() does not coerce a JSON string to a Boolean.
-        requireSupportDeletionReceipt(receipt.opt("ok"))
+        return requireSupportDeletionReceipt(receipt.opt("ok"), receipt.opt("attachmentCleanupPending"))
     }
 
     /**

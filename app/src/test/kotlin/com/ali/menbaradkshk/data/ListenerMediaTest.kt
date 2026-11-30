@@ -45,6 +45,14 @@ class ListenerMediaTest {
         assertThrows(IOException::class.java) { read(200, ByteArray(SUPPORT_AUDIO_MAX_BYTES.toInt() + 1)) }
     }
 
+    @Test fun acceptedDeletionDistinguishesPendingCleanupFromCompletion() {
+        assertTrue(requireSupportDeletionReceipt(true, true))
+        assertFalse(requireSupportDeletionReceipt(true, false))
+        assertFalse(requireSupportDeletionReceipt(true))
+        assertThrows(IOException::class.java) { requireSupportDeletionReceipt(false, true) }
+        assertThrows(IOException::class.java) { requireSupportDeletionReceipt(true, "false") }
+    }
+
     @Test fun proofSurvivesRestartAndRotatesWithTheInstallationOrErasure() {
         val root = Files.createTempDirectory("listener-proof").toFile()
         try {

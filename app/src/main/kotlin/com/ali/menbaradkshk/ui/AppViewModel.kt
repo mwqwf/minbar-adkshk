@@ -1164,7 +1164,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         com.ali.menbaradkshk.data.DownloadScheduler.cancelScheduled(app)
         downloads.clearAllCancels()
         // ينتهي الإرسال الجاري قبل إزالة الهوية القديمة ومرفقات صندوق الصادر.
-        com.ali.menbaradkshk.data.SupportRepository.get(app).deleteAccountSupportData()
+        val cleanupPending = com.ali.menbaradkshk.data.SupportRepository.get(app).deleteAccountSupportData()
         val unconfirmedPacks = downloads.deleteAll()
         store.clearPersonalData()
         // تفضيلات ContentRepository الشخصيّة (السجلّ المخفي وطوابعه وترتيب
@@ -1172,8 +1172,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         // تنجو من المحو فيبقى درسٌ أخفاه المستخدم محجوباً من سجلّه بعده.
         content.clearPersonalData()
         content.refreshPersonalization()
-        _message.value = if (unconfirmedPacks.isEmpty()) "حُذفت بياناتك بنجاح."
-            else "حُذفت بياناتك الشخصية، لكن متجر Play لم يؤكّد إزالة كل حزم الصوت."
+        _message.value = buildString {
+            append(if (cleanupPending) "حُذفت سجلاتك، ويكمل الخادم تلقائيًا حذف المرفقات المتبقية."
+                else "حُذفت بياناتك الشخصية.")
+            if (unconfirmedPacks.isNotEmpty()) append(" لم يؤكّد متجر Play إزالة كل حزم الصوت.")
+        }
     }
 
     /// «حذف بياناتي» من الإعدادات — في `viewModelScope` لا نطاق التركيبة:

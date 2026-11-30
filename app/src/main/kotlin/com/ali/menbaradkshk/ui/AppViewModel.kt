@@ -851,6 +851,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         BackgroundScheduler.scheduleAdhkar(getApplication())
     }
 
+    internal fun setTasbihReminder(settings: com.ali.menbaradkshk.data.TasbihReminder) {
+        store.setTasbihReminder(settings)
+        BackgroundScheduler.scheduleAdhkarReminder(getApplication(), "tasbih")
+    }
+
     fun setAdhkarReminderTime(kind: String, hour: Int, minute: Int) {
         store.setAdhkarReminderTime(kind, hour, minute)
         BackgroundScheduler.scheduleAdhkar(getApplication())

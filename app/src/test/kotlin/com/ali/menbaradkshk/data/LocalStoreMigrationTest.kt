@@ -17,6 +17,26 @@ import java.time.LocalDate
 @Config(application = Application::class, sdk = [35])
 class LocalStoreMigrationTest {
     @Test
+    fun dailyTasbihTimeAndDisabledStateSurviveSwitchingModes() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        LocalStore::class.java.getDeclaredField("instance").apply {
+            isAccessible = true
+            set(null, null)
+        }
+        val store = LocalStore.get(context)
+        store.setAdhkarReminderTime("tasbih", 18, 47)
+        store.setAdhkarReminder("tasbih", false)
+        assertEquals(false, store.tasbihReminder().repeating)
+        val recurring = TasbihReminder(true, 2, 21 * 60, 7 * 60)
+        store.setTasbihReminder(recurring)
+        assertEquals(recurring, store.tasbihReminder())
+        assertEquals(false, store.adhkarReminder("tasbih"))
+        store.setTasbihReminder(recurring.copy(repeating = false))
+        assertEquals(18, store.adhkarReminderHour("tasbih", 0))
+        assertEquals(47, store.adhkarReminderMinute("tasbih", 0))
+    }
+
+    @Test
     fun flutterPreferencesAreCopiedWithoutDeletingRollbackData() {
         // Other Robolectric suites may share this classloader, but not its Application.
         LocalStore::class.java.getDeclaredField("instance").apply {

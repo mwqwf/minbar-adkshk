@@ -1286,7 +1286,12 @@ class LocalStore private constructor(context: Context) {
     /// بنقرة، وتغيير الوقت كذلك — والقيمة المخزَّنة تَغلِب الافتراض دائماً.
     fun adhkarReminder(kind: String): Boolean = bool("adhkar_rem_$kind", default = true)
     fun setAdhkarReminder(kind: String, value: Boolean) =
-        write { putBoolean("adhkar_rem_$kind", value) }
+        write {
+            putBoolean("adhkar_rem_$kind", value)
+            if (kind == "tasbih" && value && !adhkarReminder(kind)) {
+                putLong("adhkar_tasbih_anchor", System.currentTimeMillis())
+            }
+        }
 
     fun adhkarReminderHour(kind: String, default: Int): Int =
         long("adhkar_rem_h_$kind", default.toLong()).toInt()
@@ -1298,6 +1303,27 @@ class LocalStore private constructor(context: Context) {
         putLong("adhkar_rem_h_$kind", hour.toLong())
         putLong("adhkar_rem_m_$kind", minute.toLong())
     }
+
+    internal fun tasbihReminder() = TasbihReminder(
+        repeating = bool("adhkar_tasbih_repeating"),
+        everyHours = long("adhkar_tasbih_interval", 3).toInt().coerceIn(1, 12),
+        quietStart = long("adhkar_tasbih_quiet_start", 22 * 60L).toInt().coerceIn(0, 1439),
+        quietEnd = long("adhkar_tasbih_quiet_end", 6 * 60L).toInt().coerceIn(0, 1439),
+    )
+
+    internal fun setTasbihReminder(settings: TasbihReminder) {
+        val wasRepeating = tasbihReminder().repeating
+        write {
+            putBoolean("adhkar_tasbih_repeating", settings.repeating)
+            putLong("adhkar_tasbih_interval", settings.everyHours.toLong())
+            putLong("adhkar_tasbih_quiet_start", settings.quietStart.toLong())
+            putLong("adhkar_tasbih_quiet_end", settings.quietEnd.toLong())
+            if (settings.repeating && !wasRepeating) putLong("adhkar_tasbih_anchor", System.currentTimeMillis())
+        }
+    }
+
+    internal fun tasbihReminderAnchor() = long("adhkar_tasbih_anchor")
+    internal fun markTasbihReminder(now: Long) = write { putLong("adhkar_tasbih_anchor", now) }
 
     // ---- أوّل تشغيل (سؤالان ثم لا شيء بعدهما أبداً) ----
     /// هل انتهى المستخدم من شاشتَي أوّل تشغيل؟ تُكتب حتى لو تخطّاهما: الغرض
@@ -1875,6 +1901,11 @@ class LocalStore private constructor(context: Context) {
             "adhkar_day",
             "adhkar_streak",
             "adhkar_streak_day",
+            "adhkar_favorites",
+            "tasbih_count",
+            "tasbih_day",
+            "tasbih_today",
+            "tasbih_total",
         )
 
         @Volatile

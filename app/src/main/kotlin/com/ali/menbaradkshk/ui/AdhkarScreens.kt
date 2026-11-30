@@ -84,6 +84,7 @@ import androidx.compose.ui.semantics.semantics
 import com.ali.menbaradkshk.data.Adhkar
 import com.ali.menbaradkshk.data.AdhkarReminders
 import com.ali.menbaradkshk.data.Dhikr
+import com.ali.menbaradkshk.data.TasbihReminder
 import com.ali.menbaradkshk.data.LocalStore
 
 /**
@@ -917,9 +918,7 @@ private fun CounterBadge(done: Long, target: Long, finished: Boolean) {
 
 
 /**
- * شاشة تذكيرات الأذكار: أربعة تذكيرات محلّية بحتة بتوقيت الجهاز، كلٌّ منها
- * يُفعَّل ويُوقَّت وحده. لا خادم ولا شبكة — جدولة WorkManager يومية واحدة لكلّ
- * تذكير مفعَّل، فلا أثر يُذكر على البطارية.
+ * تذكيرات محلّية بتوقيت الجهاز. لكلّ نوع عمل دوري واحد يمكن إيقافه.
  */
 @Composable
 fun AdhkarRemindersScreen(vm: AppViewModel, requestNotifications: () -> Unit) {
@@ -951,6 +950,7 @@ fun AdhkarRemindersScreen(vm: AppViewModel, requestNotifications: () -> Unit) {
             val minute = remember(revision, kind) {
                 vm.store.adhkarReminderMinute(kind, default.second)
             }
+            val tasbih = if (kind == "tasbih") remember(revision) { vm.store.tasbihReminder() } else null
             var picking by rememberSaveable(kind) { mutableIntStateOf(0) }
 
             ListItem(
@@ -959,7 +959,11 @@ fun AdhkarRemindersScreen(vm: AppViewModel, requestNotifications: () -> Unit) {
                 headlineContent = { Text(title) },
                 supportingContent = {
                     Text(
-                        if (enabled) "يوميًا في ${timeLabel(hour, minute)}" else "موقوف",
+                        when {
+                            !enabled -> "موقوف"
+                            tasbih?.repeating == true -> tasbihIntervalLabel(tasbih.everyHours)
+                            else -> "يوميًا في ${timeLabel(hour, minute)}"
+                        },
                     )
                 },
                 trailingContent = {
@@ -974,8 +978,9 @@ fun AdhkarRemindersScreen(vm: AppViewModel, requestNotifications: () -> Unit) {
                         },
                     )
                 },
-                modifier = Modifier.clickable(enabled = enabled) { picking = 1 },
+                modifier = if (enabled && tasbih?.repeating != true) Modifier.clickable { picking = 1 } else Modifier,
             )
+            if (enabled && tasbih != null) TasbihReminderOptions(tasbih, vm::setTasbihReminder)
             if (picking == 1) {
                 val state = androidx.compose.material3.rememberTimePickerState(
                     initialHour = hour,
@@ -1000,6 +1005,64 @@ fun AdhkarRemindersScreen(vm: AppViewModel, requestNotifications: () -> Unit) {
             }
         }
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+private fun tasbihIntervalLabel(hours: Int) = when (hours) {
+    1 -> "كل ساعة"
+    2 -> "كل ساعتين"
+    in 3..10 -> "كل $hours ساعات"
+    else -> "كل $hours ساعة"
+}
+
+@Composable
+private fun TasbihReminderOptions(settings: TasbihReminder, save: (TasbihReminder) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically) {
+            Text("تكرار التذكير خلال اليوم", Modifier.weight(1f))
+            androidx.compose.material3.Switch(
+                checked = settings.repeating,
+                onCheckedChange = { save(settings.copy(repeating = it)) },
+                modifier = Modifier.semantics { contentDescription = "تكرار التذكير خلال اليوم" },
+            )
+        }
+        if (settings.repeating) {
+            var hours by remember(settings.everyHours) { mutableIntStateOf(settings.everyHours) }
+            Text(tasbihIntervalLabel(hours))
+            androidx.compose.material3.Slider(
+                value = hours.toFloat(),
+                onValueChange = { hours = kotlin.math.round(it).toInt() },
+                onValueChangeFinished = { save(settings.copy(everyHours = hours)) },
+                valueRange = 1f..12f, steps = 10,
+                modifier = Modifier.semantics { contentDescription = "الفاصل بين التذكيرات" },
+            )
+            var editingStart by rememberSaveable { mutableStateOf<Boolean?>(null) }
+            if (settings.quietStart == settings.quietEnd) Text("ساعات الهدوء متوقفة")
+            TextButton(onClick = { editingStart = true }) {
+                Text("بداية الهدوء  ${timeLabel(settings.quietStart / 60, settings.quietStart % 60)}")
+            }
+            TextButton(onClick = { editingStart = false }) {
+                Text("نهاية الهدوء  ${timeLabel(settings.quietEnd / 60, settings.quietEnd % 60)}")
+            }
+            editingStart?.let { start ->
+                val initial = if (start) settings.quietStart else settings.quietEnd
+                val picker = androidx.compose.material3.rememberTimePickerState(initial / 60, initial % 60)
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { editingStart = null },
+                    title = { Text(if (start) "بداية ساعات الهدوء" else "نهاية ساعات الهدوء") },
+                    text = { androidx.compose.material3.TimePicker(picker) },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            val minute = picker.hour * 60 + picker.minute
+                            save(if (start) settings.copy(quietStart = minute) else settings.copy(quietEnd = minute))
+                            editingStart = null
+                        }) { Text("حفظ") }
+                    },
+                    dismissButton = { TextButton(onClick = { editingStart = null }) { Text("إلغاء") } },
+                )
+            }
+        }
     }
 }
 

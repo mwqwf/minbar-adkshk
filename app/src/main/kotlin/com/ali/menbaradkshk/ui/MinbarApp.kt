@@ -677,7 +677,7 @@ private fun UpdateScreen(
             )
             Spacer(Modifier.height(10.dp))
             Text(
-                "تنزيلاتك وقوائمك ومواضع استماعك تبقى كما هي.",
+                "ستحتفظ بتنزيلاتك ومواضع استماعك بعد التحديث.",
                 style = MaterialTheme.typography.bodyMedium,
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -782,7 +782,7 @@ private fun LessonUpdateNudge(
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "تنزيلاتك وقوائمك تبقى كما هي.",
+                    "ستحتفظ بتنزيلاتك بعد التحديث.",
                     style = MaterialTheme.typography.bodyMedium,
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

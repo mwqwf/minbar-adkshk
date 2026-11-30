@@ -10,6 +10,8 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequest
 import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.await
+import androidx.work.Operation
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.ali.menbaradkshk.data.AdhkarReminders
@@ -68,6 +70,15 @@ class AdhkarReminderWorker(
         val store = LocalStore.get(applicationContext)
         if (!store.adhkarReminder(kind)) return Result.success()
 
+        val recurring = if (kind == "tasbih") store.tasbihReminder().takeIf { it.repeating } else null
+        if ((recurring != null) != inputData.getBoolean(KEY_REPEATING, false)) return Result.success()
+        val now = ZonedDateTime.now()
+        if (recurring != null && recurring.nextDue(now, store.tasbihReminderAnchor()).isAfter(now)) {
+            // قد يؤخّر أندرويد عملاً مستحقاً حتى ساعات الهدوء.
+            BackgroundScheduler.scheduleAdhkarReminder(applicationContext, kind).await()
+            return Result.success()
+        }
+
         val (title, body, section) = when (kind) {
             "morning" -> Triple("أذكار الصباح", "﴿فَسُبْحَانَ اللَّهِ حِينَ تُمْسُونَ وَحِينَ تُصْبِحُونَ﴾", "morning")
             "evening" -> Triple("أذكار المساء", "لا تنسَ وردك من أذكار المساء.", "evening")
@@ -84,11 +95,16 @@ class AdhkarReminderWorker(
             destination = "minbar://adhkar/$section",
             channel = NotificationChannels.CONTENT,
         )
+        if (recurring != null) {
+            store.markTasbihReminder(now.toInstant().toEpochMilli())
+            BackgroundScheduler.scheduleAdhkarReminder(applicationContext, kind).await()
+        }
         return Result.success()
     }
 
     companion object {
         const val KEY_KIND = "kind"
+        const val KEY_REPEATING = "repeating"
         val ADHKAR_NOTIFICATION_IDS = mapOf(
             "morning" to 41, "evening" to 42, "sleep" to 43, "wake" to 44, "prayer" to 45, "tasbih" to 46,
         )
@@ -640,32 +656,35 @@ object BackgroundScheduler {
         )
     }
 
-    /// أربعة تذكيرات مستقلّة، لكلٍّ عملٌ دوريّ يوميّ واحد يُلغى فور إيقافه.
-    /// المواعيد الافتراضيّة من [AdhkarReminders] وحده — كانت مكرَّرة هنا وفي
-    /// شاشة التذكيرات، فأي تعديل في أحدهما يجعل المعروض غير المُجدوَل.
     fun scheduleAdhkar(context: Context) {
+        AdhkarReminders.DEFAULTS.keys.forEach { scheduleAdhkarReminder(context, it) }
+    }
+
+    @Synchronized
+    internal fun scheduleAdhkarReminder(context: Context, kind: String): Operation {
         val manager = WorkManager.getInstance(context)
         val store = LocalStore.get(context)
-        AdhkarReminders.DEFAULTS.forEach { (kind, default) ->
-            val work = "adhkar_$kind"
-            if (!store.adhkarReminder(kind)) {
-                manager.cancelUniqueWork(work)
-                return@forEach
-            }
-            val hour = store.adhkarReminderHour(kind, default.first)
-            val minute = store.adhkarReminderMinute(kind, default.second)
-            val delay = delayUntil(hour, minute)
-            val request = PeriodicWorkRequestBuilder<AdhkarReminderWorker>(24, TimeUnit.HOURS)
-                .setInitialDelay(delay, TimeUnit.MILLISECONDS)
-                .pinNextRun(delay)
-                .setInputData(
-                    androidx.work.Data.Builder()
-                        .putString(AdhkarReminderWorker.KEY_KIND, kind)
-                        .build(),
-                )
-                .build()
-            manager.enqueueUniquePeriodicWork(work, ExistingPeriodicWorkPolicy.UPDATE, request)
+        val work = "adhkar_$kind"
+        if (!store.adhkarReminder(kind)) return manager.cancelUniqueWork(work)
+        val recurring = if (kind == "tasbih") store.tasbihReminder().takeIf { it.repeating } else null
+        val delay = if (recurring != null) {
+            val now = ZonedDateTime.now()
+            Duration.between(now, recurring.nextDue(now, store.tasbihReminderAnchor())).toMillis()
+        } else {
+            val (hour, minute) = AdhkarReminders.defaultFor(kind)
+            delayUntil(store.adhkarReminderHour(kind, hour), store.adhkarReminderMinute(kind, minute))
         }
+        val request = PeriodicWorkRequestBuilder<AdhkarReminderWorker>(
+            recurring?.everyHours?.toLong() ?: 24L, TimeUnit.HOURS,
+        )
+            .setInitialDelay(delay, TimeUnit.MILLISECONDS)
+            .pinNextRun(delay)
+            .setInputData(androidx.work.workDataOf(
+                AdhkarReminderWorker.KEY_KIND to kind,
+                AdhkarReminderWorker.KEY_REPEATING to (recurring != null),
+            ))
+            .build()
+        return manager.enqueueUniquePeriodicWork(work, ExistingPeriodicWorkPolicy.UPDATE, request)
     }
 
     /// غير مشروط بإعدادات الإشعارات الاختيارية: تذكير التحديث ليس محتوى

@@ -73,9 +73,11 @@ def main() -> int:
     p.add_argument("--notes", default="")
     p.add_argument("--sa", default=DEFAULT_SA)
     p.add_argument("--list", action="store_true", help="اعرض المسارات وإصداراتها ولا ترفع شيئاً")
+    p.add_argument("--countries", action="store_true", help="اعرض بلدان المسارات المنشورة مع --list")
     p.add_argument("--promote", help="رقّ إصداراً مرفوعاً سلفاً إلى مسارٍ آخر (versionCode)")
     a = p.parse_args()
 
+    country_read_failed = False
     tok = access_token(a.sa)
     base = f"{API}/{a.package}/edits"
     edit = json.load(call(tok, base, "POST", b""))["id"]
@@ -83,10 +85,23 @@ def main() -> int:
         if a.list or (not a.aab and not a.promote):
             tracks = json.load(call(tok, f"{base}/{edit}/tracks"))
             for tr in tracks.get("tracks", []):
-                for r in tr.get("releases", []):
-                    if r.get("versionCodes"):
-                        print(f"{tr['track']:<12} {r.get('status'):<10} {r['versionCodes']}  {r.get('name','')}")
-            return 0
+                for release in tr.get("releases", []):
+                    if a.countries and release.get("countryTargeting"):
+                        print(f"استهداف {tr['track']}: {json.dumps(release['countryTargeting'], sort_keys=True)}")
+                    if release.get("versionCodes"):
+                        print(f"{tr['track']:<12} {release.get('status'):<10} {release['versionCodes']}  {release.get('name','')}")
+                if a.countries and tr.get("releases") and tr["track"] != "internal":
+                    track = urllib.parse.quote(tr["track"], safe="")
+                    try:
+                        available = json.load(call(tok, f"{base}/{edit}/countryAvailability/{track}"))
+                    except urllib.error.HTTPError as error:
+                        print(f"تعذرت قراءة بلدان {tr['track']}: HTTP {error.code}", file=sys.stderr)
+                        country_read_failed = True
+                        continue
+                    countries = ",".join(sorted(c["countryCode"] for c in available.get("countries", [])))
+                    print(f"بلدان {tr['track']} ({len(available.get('countries', []))}): {countries} · بقية العالم={available.get('restOfWorld', False)} · تتبع الإنتاج={available.get('syncWithProduction', False)}")
+            call(tok, f"{base}/{edit}", "DELETE").close()
+            return int(country_read_failed)
 
         if a.promote:
             rel = {"name": str(a.promote), "versionCodes": [str(a.promote)], "status": "completed"}

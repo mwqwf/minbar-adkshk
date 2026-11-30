@@ -14,6 +14,7 @@ name: bundle-with-assets
 #
 # 🚀 **الدمج ينشر** (أمر المالك 2026-09-13): دمجُ طلبِ سحبٍ في `main` يرفع
 #    `versionCode` ⇒ تُبنى النسخة وتُوقَّع وتُنشر إلى الإنتاج بلا ضغطةٍ من أحد.
+#    للإصدار 42 مسار خاص موضح في docs/PROJECT_STATE.md.
 #    ⛔ والحارسُ الذي يمنع هذا من أن يكون كارثة هو **بوّابة رقم الإصدار** أدناه:
 #       لا يُبنى شيءٌ إلا إذا تغيّر `versionCode` فعلاً في هذه الدفعة. فتصحيحُ
 #       سطرٍ في README أو تعليقٍ في الشيفرة لا يُشعل نشراً، ولا تُرفع حزمةٌ
@@ -25,8 +26,16 @@ on:
         description: "سقف حزمة core بالميغابايت (≤ 500)"
         default: "480"
       track:
-        description: "مسار Play — منبر يُنشر إلى الإنتاج مباشرةً بأمر المالك"
+        description: "verify للبناء والتوقيع فقط، internal للاختبار، production للشحن"
         default: "production"
+      verified_run_id:
+        description: "رقم تشغيل verify الناجح الذي أنتج الحزمة، مطلوب عند بدء الاختبار الداخلي للإصدار 42"
+        required: false
+        type: string
+      tested_sha256:
+        description: "بصمة حزمة الإصدار 42، مطلوبة عند بدء الاختبار الداخلي وترقية الحزمة المختبرة"
+        required: false
+        type: string
   push:
     branches: [main]
     paths:
@@ -37,7 +46,7 @@ permissions:
 # فيُبطل الثاني الأوّل — وهي القاعدة نفسها التي يحرسها play-status.
 concurrency:
   group: minbar-play-publish
-  cancel-in-progress: false
+  queue: max
 jobs:
   # 🔢 بوّابة رقم الإصدار: هل تغيّر `versionCode` في هذه الدفعة؟
   gate:
@@ -45,6 +54,8 @@ jobs:
     timeout-minutes: 5
     outputs:
       go: ${{ steps.check.outputs.go }}
+      mode: ${{ steps.policy.outputs.mode }}
+      code: ${{ steps.policy.outputs.code }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -66,13 +77,49 @@ jobs:
           else
             # 📝 الدفع المباشر إلى main لا يمرّ بـpr-check، فالحارس هنا أيضاً.
             python3 tools/check_release_notes.py --base HEAD^
-            echo "🚀 رقم الإصدار صار $cur — البناء والنشر إلى الإنتاج."
+            echo "تغيّر رقم الإصدار إلى $cur؛ يحدد الحارس مساره."
             echo "go=true" >> "$GITHUB_OUTPUT"
           fi
 
+      - id: policy
+        if: steps.check.outputs.go == 'true'
+        env:
+          REQUESTED_TRACK: ${{ inputs.track || 'production' }}
+          TESTED_SHA256: ${{ inputs.tested_sha256 }}
+          VERIFY_RUN: ${{ inputs.verified_run_id }}
+        run: |
+          set -euo pipefail
+          code=$(sed -nE 's/^[[:space:]]*versionCode[[:space:]]*=[[:space:]]*([0-9]+).*/\1/p' app/build.gradle.kts)
+          [[ "$code" =~ ^[0-9]+$ ]]
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" != refs/heads/main && "$REQUESTED_TRACK" != verify ]]; then
+            echo "المتاح من فرع المراجعة هو بناء موقع فقط باستخدام track=verify"; exit 1
+          fi
+          mode=legacy
+          if [[ "$REQUESTED_TRACK" == verify ]]; then
+            mode=verify
+          elif [[ "$code" == 42 ]]; then
+            case "$GITHUB_EVENT_NAME/$REQUESTED_TRACK" in
+              push/*) mode=hold ;;
+              workflow_dispatch/internal)
+                [[ "$VERIFY_RUN" =~ ^[0-9]+$ && "$TESTED_SHA256" =~ ^[A-Fa-f0-9]{64}$ ]] || {
+                  echo "يتطلب الاختبار رقم تشغيل البناء الموقّع وبصمة الحزمة"; exit 1;
+                }
+                mode=stage ;;
+              workflow_dispatch/production)
+                [[ "$GITHUB_REF" == refs/heads/main && "$TESTED_SHA256" =~ ^[A-Fa-f0-9]{64}$ ]] || {
+                  echo "يستلزم نشر 42 من main بصمة الحزمة التي اجتازت الاختبار الداخلي"; exit 1;
+                }
+                mode=promote ;;
+              *) echo "يبدأ الإصدار 42 من المسار الداخلي"; exit 1 ;;
+            esac
+          fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          if [[ "$mode" == hold ]]; then echo "الإصدار 42 ينتظر الاختبار الداخلي والترقية الصريحة."; fi
+
   bundle:
     needs: gate
-    if: needs.gate.outputs.go == 'true'
+    if: needs.gate.outputs.go == 'true' && contains(fromJSON('["legacy","verify"]'), needs.gate.outputs.mode)
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -86,6 +133,10 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
+      - name: التحقق من وجود اعتماد توقيع الإصدار
+        if: needs.gate.outputs.mode != 'legacy'
+        run: |
+          [ "$HAS_KS" = true ] || { echo "مفتاح توقيع الإصدار غير متاح"; exit 1; }
       - name: حارس التوثيق (README يطابق مصدر الحقيقة — لا نسخةَ تُنشر ووصفُها متخلّف)
         run: python3 tools/sync_readme_version.py --check
       - name: الاختبارات (بوّابةٌ قبل أيّ بناء — النشر إلى الإنتاج لا يحتمل تسرّب خلل)
@@ -111,7 +162,7 @@ jobs:
         run: chmod +x gradlew && ./gradlew :app:bundleRelease --no-daemon
       - name: تحقّق
         run: |
-          set +e
+          set -e
           AAB=$(ls app/build/outputs/bundle/release/*.aab | head -1)
           ls -la "$AAB"
           echo "::group::جرد الحزمة"
@@ -123,7 +174,9 @@ jobs:
           echo "== التوقيع =="
           jarsigner -verify "$AAB" > /tmp/js.txt 2>&1
           grep -m1 -E 'jar verified|jar is unsigned|no manifest' /tmp/js.txt || tail -3 /tmp/js.txt
-          keytool -printcert -jarfile "$AAB" 2>/dev/null | grep -m1 'SHA1:'
+          keytool -printcert -jarfile "$AAB" > /tmp/minbar-signer.txt
+          grep -m1 'SHA256:' /tmp/minbar-signer.txt
+          if grep -qi 'unsigned entries' /tmp/js.txt; then echo 'تحتوي الحزمة على ملفات غير موقعة'; exit 1; fi
           grep -qm1 'jar verified' /tmp/js.txt || { echo '⛔ الحزمة غير موقّعة — أوقف'; exit 1; }
           n=$(grep -oE 'lib/[a-z0-9_-]+/' /tmp/list.txt | sort -u | wc -l)
           [ "$n" -ge 4 ] || { echo "⛔ المعالجات $n < 4 — توافق الأجهزة ناقص"; exit 1; }
@@ -131,6 +184,8 @@ jobs:
           grep -q 'assets/transcripts/snapshot.jz' /tmp/list.txt || { echo '⛔ لقطة النصوص المشروحة غائبة — النصّ لا يصل مع الصوت'; exit 1; }
           echo "النصوص المشروحة المضمّنة: $(python3 -c "import gzip,json,sys;print(len(json.load(gzip.open('app/src/main/assets/transcripts/snapshot.jz'))['items']))" 2>/dev/null || echo '؟')"
           a=$(grep -c 'serving/.*\.ogg' /tmp/list.txt)
+          sha256sum "$AAB"
+          echo "commit=$GITHUB_SHA · AAB SHA-256=$(sha256sum "$AAB" | cut -d' ' -f1)" >> "$GITHUB_STEP_SUMMARY"
           [ "$a" -ge 400 ] || { echo "⛔ ملفّات الصوت $a — الحزم ناقصة"; exit 1; }
       - name: محو المفتاح من العدّاء
         if: always()
@@ -139,7 +194,7 @@ jobs:
       # (تنزيلاً من Actions ورفعاً إلى المتجر). يعمل فقط متى وُجد سرُّ حساب الخدمة
       # وكان مأذوناً في Play Console بـ«الإصدار في مسارات الاختبار».
       - name: النشر إلى Play
-        if: env.HAS_PLAY == 'true' && env.HAS_KS == 'true'
+        if: needs.gate.outputs.mode == 'legacy' && env.HAS_PLAY == 'true' && env.HAS_KS == 'true'
         uses: r0adkll/upload-google-play@935ef9c68bb393a8e6116b1575626a7f5be3a7fb # v1.1.3
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
@@ -153,3 +208,82 @@ jobs:
           name: minbar-aab-with-assets
           path: app/build/outputs/bundle/release/*.aab
           retention-days: 7
+
+  stage-reviewed:
+    needs: gate
+    if: needs.gate.outputs.mode == 'stage'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: مطابقة مصدر الحزمة المبنية مع شجرة ملفات الإصدار
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERIFY_RUN: ${{ inputs.verified_run_id }}
+        run: |
+          set -euo pipefail
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$VERIFY_RUN")
+          source=$(jq -er --arg repo "$GITHUB_REPOSITORY" '
+            select(.event == "workflow_dispatch" and .conclusion == "success"
+              and .head_repository.full_name == $repo
+              and (.path | split("@")[0]) == ".github/workflows/bundle-with-assets.yml")
+            | .head_sha' <<< "$run")
+          source_tree=$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$source" --jq .tree.sha)
+          [[ "$source_tree" == "$(git rev-parse HEAD^{tree})" ]] || {
+            echo "شجرة ملفات الحزمة تختلف عن الإصدار الحالي؛ أعد بناء verify"; exit 1;
+          }
+      - uses: actions/download-artifact@v4
+        with:
+          name: minbar-aab-with-assets
+          path: ${{ runner.temp }}/verified-bundle
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.verified_run_id }}
+      - name: رفع الحزمة الموقعة إلى الاختبار الداخلي
+        env:
+          SA: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          CODE: ${{ needs.gate.outputs.code }}
+          VERIFIED_SHA256: ${{ inputs.tested_sha256 }}
+        run: |
+          set -euo pipefail
+          : "${SA:?حساب Play غير متاح}"
+          bundles=("$RUNNER_TEMP"/verified-bundle/*.aab)
+          [[ ${#bundles[@]} == 1 && -f "${bundles[0]}" ]]
+          digest=$(sha256sum "${bundles[0]}" | cut -d' ' -f1)
+          [[ "$digest" == "${VERIFIED_SHA256,,}" ]]
+          python3 -m pip install --quiet cryptography
+          umask 077
+          cred=$(mktemp "$RUNNER_TEMP/minbar-play.XXXXXX")
+          trap 'rm -f "$cred"' EXIT
+          printf '%s' "$SA" > "$cred"
+          python3 tools/play_review_release.py stage --version "$CODE" --aab "${bundles[0]}" --sa "$cred"
+
+  promote-reviewed:
+    needs: gate
+    if: needs.gate.outputs.mode == 'promote'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: ترقية حزمة الاختبار نفسها بلا إعادة بناء أو رفع
+        env:
+          SA: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          CODE: ${{ needs.gate.outputs.code }}
+          TESTED_SHA256: ${{ inputs.tested_sha256 }}
+        run: |
+          set -euo pipefail
+          : "${SA:?حساب Play غير متاح}"
+          python3 -m pip install --quiet cryptography
+          umask 077
+          cred=$(mktemp "$RUNNER_TEMP/minbar-play.XXXXXX")
+          trap 'rm -f "$cred"' EXIT
+          printf '%s' "$SA" > "$cred"
+          python3 tools/play_review_release.py promote --version "$CODE" --sha256 "$TESTED_SHA256" --sa "$cred"

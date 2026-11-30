@@ -19,6 +19,7 @@ data class Dhikr(
     val repeat: Int = 1,
     val note: String = "",
     val source: String = "",
+    val verses: IntRange? = null,
 )
 
 /// مجموعة أذكار متشابهة الموضوع (النوم، الطعام، السفر…).
@@ -549,13 +550,13 @@ object Adhkar {
     fun itemsFor(sectionId: String): List<Dhikr> = when (sectionId) {
         MORNING_ID -> morning
         EVENING_ID -> evening
-        else -> groups.firstOrNull { it.id == sectionId }?.items.orEmpty()
+        else -> (if (sectionId.startsWith("wird_")) WirdCatalog.groups else groups).firstOrNull { it.id == sectionId }?.items.orEmpty()
     }
 
     fun titleFor(sectionId: String): String = when (sectionId) {
         MORNING_ID -> "أذكار الصباح"
         EVENING_ID -> "أذكار المساء"
-        else -> groups.firstOrNull { it.id == sectionId }?.title ?: "الأذكار"
+        else -> (if (sectionId.startsWith("wird_")) WirdCatalog.groups else groups).firstOrNull { it.id == sectionId }?.title ?: "الأذكار"
     }
 }
 
@@ -573,6 +574,8 @@ object AdhkarReminders {
         "evening" to (17 to 30),
         "sleep" to (22 to 0),
         "wake" to (5 to 30),
+        "prayer" to (13 to 15),
+        "tasbih" to (16 to 0),
     )
 
     /// موعد نوعٍ بعينه، مع احتياطٍ آمن لو طُلب نوعٌ غير معروف.

@@ -271,6 +271,7 @@ class AppConfigRepository private constructor(context: Context) {
     }
 
     /** معرّف تثبيت مستقرّ (هوية الجهاز الوحيدة لدى الخادم) — يُولَّد مرّة ويبقى. */
+    @Synchronized
     fun installId(): String {
         prefs.getString(KEY_INSTALL_ID, null)?.let { return it }
         val id = java.util.UUID.randomUUID().toString().replace("-", "")
@@ -278,10 +279,20 @@ class AppConfigRepository private constructor(context: Context) {
         return id
     }
 
+    private val listenerProof by lazy { ListenerMediaProof(app.noBackupFilesDir) }
+
+    @Synchronized
+    internal fun privateMediaHeaders(): Map<String, String> {
+        val id = installId()
+        return mapOf("X-Device-Id" to id, "X-Install-Proof" to listenerProof.forInstallation(id))
+    }
+
     /// «احذف بياناتي»: هويّةٌ جديدة بعد حذف القديمة على الخادم — إبقاء المعرّف
     /// كان يُعيد إنشاء الهويّة نفسها بأوّل نداءٍ تالٍ.
+    @Synchronized
     fun resetInstallId() {
-        prefs.edit().remove(KEY_INSTALL_ID).remove(KEY_DEVICE_REGISTERED).apply()
+        check(prefs.edit().remove(KEY_INSTALL_ID).remove(KEY_DEVICE_REGISTERED).commit())
+        listenerProof.clear()
     }
 
     companion object {

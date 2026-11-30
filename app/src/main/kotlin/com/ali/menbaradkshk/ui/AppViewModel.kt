@@ -34,7 +34,6 @@ sealed interface Route {
     data object Home : Route
     data object Library : Route
     data object Adhkar : Route
-    data object MyLists : Route
     data object Quran : Route
 
     /// «تنزيلاتي» لم تعد تبويباً سفلياً — انتقلت إلى الإجراءات السريعة في
@@ -42,24 +41,19 @@ sealed interface Route {
     /// ومن الإشعارات ومن الإعدادات، ويعرض الشاشة نفسها كاملة بلا نقصان.
     data object Downloads : Route
 
-    /// المفضّلة لم تعد تبويباً مستقلاً — صارت تبويباً داخل «قوائمي». يبقى
-    /// المسار قائماً لأن مداخل قديمة تشير إليه (الإعدادات، روابط، الشريط)،
-    /// وفتحه يفتح «قوائمي» على تبويب المفضّلة مباشرةً.
-    data object Favorites : Route
 
     // شاشات تُفتح فوق التبويبات.
     data class Category(val id: String) : Route
     data class Subcategory(val id: String) : Route
     data class Lesson(val id: String, val startAtMs: Long? = null) : Route
     data class Search(val initial: String = "") : Route
-    data class Playlist(val id: String) : Route
     data object Radio : Route
     data object Car : Route
     data object Stats : Route
     data object Notifications : Route
     data object About : Route
     data object Admin : Route
-    data class AdhkarSection(val id: String) : Route
+    data class AdhkarSection(val id: String, val index: Int = 0) : Route
     data object AdhkarReminders : Route
     data object AdhkarFavorites : Route
 
@@ -509,7 +503,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     _riwaya.value = resolved.id
                     store.setQuranRiwaya(resolved.id)
                 }
-                _quranText.value = quran.text(resolved.id)
+                val text = quran.text(resolved.id)
+                if (_riwaya.value == resolved.id) _quranText.value = text
                 _quranError.value = null
             }.onFailure {
                 _quranError.value = "تعذّر فتح المصحف. أعد تشغيل التطبيق."
@@ -518,11 +513,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setRiwaya(id: String) {
-        if (_riwaya.value == id) return
+        if (id !in com.ali.menbaradkshk.data.QuranRepository.SUPPORTED_RIWAYAT || _riwaya.value == id) return
+        _quranText.value = emptyList()
         _riwaya.value = id
         store.setQuranRiwaya(id)
         viewModelScope.launch {
-            runCatching { _quranText.value = quran.text(id) }
+            runCatching { quran.text(id) }
+                .onSuccess { if (_riwaya.value == id) _quranText.value = it }
                 .onFailure { _quranError.value = "تعذّر فتح هذه الرواية." }
         }
     }
@@ -536,6 +533,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     /// أوّل آية في كل صفحة — تُشتقّ من الفهرس مرّة، ويُبنى عليها
     /// «أي صفحة لأي آية» (بحث ثنائيّ) فيتبع العرض المصوَّر التلاوة.
+    private val _pageRanges = MutableStateFlow<List<IntRange>>(emptyList())
+    val pageRanges = _pageRanges.asStateFlow()
+
     private val _pageStarts = MutableStateFlow(IntArray(0))
     val pageStarts: StateFlow<IntArray> = _pageStarts.asStateFlow()
 
@@ -559,16 +559,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         // الفراغ يُظهر مؤشّر التحميل حتى يجهز تخطيط الرواية الصحيحة.
         if (_mushafRiwaya.value != riwaya) {
             _mushafPages.value = emptyList()
+            _pageRanges.value = emptyList()
             _mushafRiwaya.value = ""
         }
         viewModelScope.launch {
             runCatching {
                 val layout = mushaf.layout(riwaya)
+                if (_riwaya.value != riwaya) return@launch
+                _pageRanges.value = layout.textRanges
                 _mushafPages.value = layout.pages
                 _mushafFlatNumbering.value = layout.isFlat
                 _mushafAspect.value = layout.aspect
                 _mushafRiwaya.value = riwaya
             }.onFailure {
+                if (_riwaya.value != riwaya) return@launch
                 // وعند الفشل يبقى الفراغ: تخطيطٌ نصف محمَّل أسوأ من لا تخطيط.
                 _mushafPages.value = emptyList()
                 _mushafRiwaya.value = ""
@@ -579,6 +583,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     /// الرواية التي حُمِّلت إحداثياتها فعلاً — تمنع خلط مصحفٍ بآخر.
     private val _mushafRiwaya = MutableStateFlow("")
+    val mushafLayoutRiwaya = _mushafRiwaya.asStateFlow()
 
     /**
      * هل ترقيم إحداثيات المصحف المعروض **مسطّحٌ بعدّ حفص**؟
@@ -667,6 +672,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         surah: com.ali.menbaradkshk.data.Surah,
         reciter: com.ali.menbaradkshk.data.Reciter,
         fromAyah: Int = 1,
+        throughAyah: Int? = null,
     ) {
         fun source(ayah: Int, remote: String): String =
             quranDownloads.localAyah(reciter.id, surah.number, ayah)
@@ -696,7 +702,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             // بناء القائمة يلمس القرص لكل آية (٢٨٦ نداءً في البقرة) بحثاً عن
             // الملفّ المنزَّل، فلا يجوز أن يقع على خيط الواجهة من نقرة الآية.
             val items = withContext(Dispatchers.IO) {
-                (1..surah.ayahs).map { ayah ->
+                val range = if (throughAyah == null) 1..surah.ayahs else fromAyah..throughAyah
+                range.map { ayah ->
                     com.ali.menbaradkshk.media.PlaybackController.quranItem(
                         id = "${surah.number}:$ayah",
                         url = source(ayah, reciter.ayahUrl(surah.number, ayah)),
@@ -705,7 +712,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
             }
-            playback.playQuran(items, (fromAyah - 1).coerceIn(0, items.lastIndex))
+            playback.playQuran(items, if (throughAyah != null) 0 else (fromAyah - 1).coerceIn(0, items.lastIndex))
+        }
+    }
+
+    fun playDhikr(verses: IntRange) {
+        viewModelScope.launch {
+            val catalog = quran.index()
+            val surah = catalog.surahAt(verses.first)
+            val reading = catalog.riwaya(riwaya.value)
+            val reciter = reading.reciters.firstOrNull { it.perAyah && it.id == store.quranReciter(reading.id) }
+                ?: reading.reciters.firstOrNull { it.perAyah }
+            if (reciter == null) showMessage("لا توجد تلاوة آية بآية لهذه الرواية")
+            else playQuran(surah, reciter, verses.first - surah.start + 1, verses.last - surah.start + 1)
         }
     }
 
@@ -832,6 +851,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         BackgroundScheduler.scheduleAdhkar(getApplication())
     }
 
+    internal fun setTasbihReminder(settings: com.ali.menbaradkshk.data.TasbihReminder) {
+        store.setTasbihReminder(settings)
+        BackgroundScheduler.scheduleAdhkarReminder(getApplication(), "tasbih")
+    }
+
     fun setAdhkarReminderTime(kind: String, hour: Int, minute: Int) {
         store.setAdhkarReminderTime(kind, hour, minute)
         BackgroundScheduler.scheduleAdhkar(getApplication())
@@ -907,7 +931,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         // و`minbar://adhkar` تفتح قائمة الأقسام.
         if (host == "adhkar") {
             val section = segments.firstOrNull()?.takeIf(String::isNotBlank)
-            open(if (section != null) Route.AdhkarSection(section) else Route.Adhkar)
+            open(when (section) {
+                null -> Route.Adhkar
+                "tasbih" -> Route.Tasbih()
+                else -> Route.AdhkarSection(com.ali.menbaradkshk.data.WirdCatalog.groups
+                    .firstOrNull { it.id == "wird_$section" }?.id ?: section)
+            })
             return
         }
         // وجهة تذكير وِرد المصحف (`minbar://quran`): الفهرس لا آية بعينها —
@@ -1135,7 +1164,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         com.ali.menbaradkshk.data.DownloadScheduler.cancelScheduled(app)
         downloads.clearAllCancels()
         // ينتهي الإرسال الجاري قبل إزالة الهوية القديمة ومرفقات صندوق الصادر.
-        com.ali.menbaradkshk.data.SupportRepository.get(app).deleteAccountSupportData()
+        val cleanupPending = com.ali.menbaradkshk.data.SupportRepository.get(app).deleteAccountSupportData()
         val unconfirmedPacks = downloads.deleteAll()
         store.clearPersonalData()
         // تفضيلات ContentRepository الشخصيّة (السجلّ المخفي وطوابعه وترتيب
@@ -1143,8 +1172,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         // تنجو من المحو فيبقى درسٌ أخفاه المستخدم محجوباً من سجلّه بعده.
         content.clearPersonalData()
         content.refreshPersonalization()
-        _message.value = if (unconfirmedPacks.isEmpty()) "حُذفت بياناتك بنجاح."
-            else "حُذفت بياناتك الشخصية، لكن متجر Play لم يؤكّد إزالة كل حزم الصوت."
+        _message.value = buildString {
+            append(if (cleanupPending) "حُذفت سجلاتك، ويكمل الخادم تلقائيًا حذف المرفقات المتبقية."
+                else "حُذفت بياناتك الشخصية.")
+            if (unconfirmedPacks.isNotEmpty()) append(" لم يؤكّد متجر Play إزالة كل حزم الصوت.")
+        }
     }
 
     /// «حذف بياناتي» من الإعدادات — في `viewModelScope` لا نطاق التركيبة:

@@ -58,7 +58,8 @@ val canonicalAppLabel = "منبر ادكصهك"
 // Separate the .dev and Play-signed applications; no implicit publication or provisioning.
 fun adminGoogleWebClientId(buildType: String): String {
     val name = "MINBAR_ADMIN_GOOGLE_WEB_CLIENT_ID_" + buildType.uppercase(Locale.ROOT)
-    val id = providers.gradleProperty(name).orElse(providers.environmentVariable(name)).orElse("").get().trim()
+    val id = providers.gradleProperty(name).orElse(providers.environmentVariable(name))
+        .orElse("502388954405-gak0aso996p37run9ohovjbinv31r3vk.apps.googleusercontent.com").get().trim()
     require(id.isEmpty() || id.matches(Regex("[0-9]+-[A-Za-z0-9_-]+\\.apps\\.googleusercontent\\.com"))) {
         "Invalid Google Web OAuth client ID for Minbar " + buildType
     }
@@ -294,8 +295,8 @@ android {
         // ٤١ / ٢.٩.٠ — مرشح إصدار محلي (2026-11-27): توحيد تطبيق العامة والمشرفين (مدخل المشرفين من
         // الإعدادات برمز المالك فقط)، وحذف «راسِل المطوّر» و«مساهماتي» و«إضافة درس»، واختصار «حول»،
         // والدعاء للمطوّر ووالديه في التذييل، ودمج الصوت إلى Opus 96k مع معاينة خاصة للمشرف.
-        versionCode = 41
-        versionName = "2.9.0"
+        versionCode = 42
+        versionName = "2.10.0"
         manifestPlaceholders["appLabel"] = canonicalAppLabel
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -392,6 +393,7 @@ kotlin {
 }
 
 dependencies {
+    implementation(project(":moderator"))
     val composeBom = platform("androidx.compose:compose-bom:2026.06.00")
     implementation(composeBom)
     androidTestImplementation(composeBom)
@@ -601,9 +603,46 @@ val refreshTranscriptSnapshot = tasks.register("refreshTranscriptSnapshot") {
         println("لقطة النصوص: ${found.size} نصّاً من ${ids.size} درساً (تعثّر ${failed.get()})، ${out.length()} بايت")
     }
 }
-tasks.matching { it.name == "preReleaseBuild" }.configureEach {
-    dependsOn(refreshCatalogSnapshot, refreshTranscriptSnapshot)
+// The release refreshes transcripts after unit tests. Verify exactly the snapshot that will ship,
+// including the committed fallback when refresh is skipped or the server is unavailable.
+val verifyBundledTranscripts = tasks.register("verifyBundledTranscripts") {
+    mustRunAfter(refreshTranscriptSnapshot)
+    val snapshot = layout.projectDirectory.file("src/main/assets/transcripts/snapshot.jz")
+    inputs.file(snapshot)
+    doLast {
+        val root = GZIPInputStream(snapshot.asFile.inputStream()).bufferedReader().use {
+            groovy.json.JsonSlurper().parse(it) as Map<*, *>
+        }
+        val items = root["items"] as Map<*, *>
+        val documentFields = setOf("lessonId", "text", "bookTitle", "sourceRef", "contributorName", "images", "updatedAtMs")
+        val worker = "https://minbar-api.mushafak.workers.dev/media/"
+        val lessonId = Regex("[A-Za-z0-9_-]{1,128}")
+        val published = Regex("images/published/[0-9a-f]{64}")
+        require(root.keys.all { it in setOf("generatedAt", "lessons", "items") } && items.isNotEmpty())
+        for ((id, value) in items) {
+            val document = value as Map<*, *>
+            require(id is String && lessonId.matches(id) && document["lessonId"] == id && document.keys.all { it in documentFields }) {
+                "لقطة النصوص تحتوي حقولاً غير مخصّصة للنشر"
+            }
+            val legacy = Regex("images/lesson_transcripts/" + Regex.escape(id) +
+                "/[0-9]{10,19}_(?:page|[0-9]{1,4})\\.jpg")
+            for (image in document["images"] as List<*>) {
+                val metadata = image as? Map<*, *>
+                val url = (metadata?.get("url") ?: image) as? String
+                require(url != null && url.startsWith(worker)) { "صورة اللقطة خارج أصل النشر" }
+                val path = url.removePrefix(worker)
+                require(published.matches(path) || legacy.matches(path)) { "مرجع صورة غير منشور في اللقطة" }
+                require(metadata == null || (metadata.keys.all { it == "url" || it == "path" } &&
+                    ("path" !in metadata || metadata["path"] == path))) { "بيانات صورة غير متطابقة في اللقطة" }
+            }
+        }
+        println("فُحصت مسارات الصور وبيانات ${items.size} نصاً في لقطة التطبيق")
+    }
 }
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    dependsOn(refreshCatalogSnapshot, refreshTranscriptSnapshot, verifyBundledTranscripts)
+}
+tasks.matching { it.name == "preDebugBuild" }.configureEach { dependsOn(verifyBundledTranscripts) }
 
 tasks.matching { it.name == "extractReleaseNativeSymbolTables" }.configureEach {
     doLast {

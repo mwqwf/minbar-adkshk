@@ -149,14 +149,12 @@ fun PlayerScreen(
     val sub = content.subcategoryById[current.subcategoryId]
     val cat = content.categoryById[current.categoryId]
     val similar = remember(current.id, content.lessons) { vm.content.similarTo(current) }
-    val favorite = remember(revision, current.id) { vm.store.isFavorite(current.id) }
     val active = playback.mediaId == current.id
     // ⚠️ لا تشترك هنا في vm.downloads.progress: `DownloadButton` يجمع تقدّمه
     // بنفسه، والاشتراك هنا كان يعيد تركيب الشاشة كلها مع كل حزمة بايتات.
     // قراءات التفضيلات تُلفّ بـ revision لأن الشاشة تُعاد مرّتين في الثانية.
 
     var momentsSheet by remember { mutableStateOf(false) }
-    var playlistSheet by remember { mutableStateOf(false) }
     var feedbackMenu by remember { mutableStateOf(false) }
     var feedbackFor by remember { mutableStateOf<String?>(null) }
     var sleepSheet by remember { mutableStateOf(false) }
@@ -235,16 +233,6 @@ fun PlayerScreen(
                     actions = {
                         IconButton(onClick = { momentsSheet = true }) {
                             Icon(Icons.Filled.BookmarkAdd, contentDescription = "اللحظات")
-                        }
-                        IconButton(onClick = { playlistSheet = true }) {
-                            Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = "إضافة إلى قائمة")
-                        }
-                        IconButton(onClick = { vm.toggleFavorite(current.id) }) {
-                            Icon(
-                                if (favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                                contentDescription = if (favorite) "إزالة من المفضّلة" else "إضافة للمفضّلة",
-                                tint = if (favorite) archive.favorite else archive.text,
-                            )
                         }
                         Box {
                             IconButton(onClick = { feedbackMenu = true }) {
@@ -803,76 +791,6 @@ fun PlayerScreen(
     }
 
     // ---- ورقة «إضافة إلى قائمة» ----
-    if (playlistSheet) {
-        var newListDialog by remember { mutableStateOf(false) }
-        var newListName by remember { mutableStateOf("") }
-        ModalBottomSheet(onDismissRequest = { playlistSheet = false }) {
-            Text(
-                "إضافة إلى قائمة",
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.fillMaxWidth().padding(12.dp),
-                textAlign = TextAlign.Center,
-            )
-            ListItem(
-                modifier = Modifier.clickable { newListDialog = true },
-                leadingContent = { Icon(Icons.Filled.Add, null, tint = Teal) },
-                headlineContent = { Text("قائمة جديدة") },
-            )
-            // قراءة/تحليل JSON مرّة لكل تغيّر فعليّ لا مع كل نبضة موضع.
-            val playlists = remember(revision) { vm.store.playlists() }
-            playlists.forEach { playlist ->
-                ListItem(
-                    modifier = Modifier.clickable {
-                        vm.store.addToPlaylist(playlist.id, current.id)
-                        playlistSheet = false
-                        vm.showMessage("أُضيف إلى \"${playlist.name}\"")
-                    },
-                    leadingContent = { Icon(Icons.AutoMirrored.Filled.QueueMusic, null) },
-                    headlineContent = { Text(playlist.name) },
-                    supportingContent = {
-                        // صيغة العدد العربيّة: «صوتيتان» لا «2 صوتية».
-                        Text(com.ali.menbaradkshk.util.audiosCountLabel(playlist.lessonIds.size))
-                    },
-                )
-            }
-            Spacer(Modifier.height(24.dp))
-        }
-        if (newListDialog) {
-            AlertDialog(
-                onDismissRequest = { newListDialog = false },
-                title = { Text("قائمة جديدة") },
-                text = {
-                    OutlinedTextField(
-                        value = newListName,
-                        onValueChange = { newListName = it },
-                        placeholder = { Text("اسم القائمة") },
-                        singleLine = true,
-                    )
-                },
-                confirmButton = {
-                    // ⚠️ «حفظ» والاسم فارغ كان يغلق الحوار والورقة معاً بصمت —
-                    // لا قائمة أُنشئت ولا الدرس أُضيف، ويظنّ المستخدم أنه حُفظ.
-                    // الزرّ معطَّل حتى يُكتب اسم.
-                    TextButton(
-                        enabled = newListName.isNotBlank(),
-                        onClick = {
-                            val name = newListName.trim()
-                            val created = vm.store.createPlaylist(name)
-                            vm.store.addToPlaylist(created.id, current.id)
-                            vm.showMessage("أُضيف إلى \"${created.name}\"")
-                            newListName = ""
-                            newListDialog = false
-                            playlistSheet = false
-                        },
-                    ) { Text("حفظ") }
-                },
-                dismissButton = {
-                    TextButton(onClick = { newListDialog = false }) { Text("إلغاء") }
-                },
-            )
-        }
-    }
-
     // ---- ورقة «اللحظات» ----
     if (momentsSheet) {
         var momentNoteDialog by remember { mutableStateOf(false) }

@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Downloading
@@ -78,6 +79,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -235,7 +237,9 @@ fun QuranIndexScreen(vm: AppViewModel) {
         )
     }
 
-    Column(Modifier.fillMaxSize()) {
+    val night = MaterialTheme.colorScheme.background.luminance() < .5f
+    val sky = rememberMinbarSky(night)
+    Column(Modifier.fillMaxSize().readerIndexBackdrop(sky, night)) {
         RiwayaSelector(loaded, riwaya) { vm.setRiwaya(it) }
 
         // 📖 زرٌّ دائم إلى تطبيق «مصحفك» — يأخذ إلى المتجر مباشرةً (أمر المالك 2026-10-02).
@@ -1273,6 +1277,37 @@ fun QuranSurahScreen(
     /// رمز هذا الفتح (انظر `Route.QuranSurah.openId`) — به يُعاد التمرير لكلّ فتحٍ جديد.
     openId: Long = 0L,
 ) {
+    val revision by vm.store.revision.collectAsState()
+    val night = MaterialTheme.colorScheme.background.luminance() < .5f
+    val paper = remember(revision, night) {
+        MushafThemes.decode(vm.store.readerTheme(night), if (night) MushafThemes.BROWN_WARM else MushafThemes.PAPER_FRAMED)
+    }
+    var picker by rememberSaveable { mutableStateOf(false) }
+    if (picker) ReaderPaperPicker(vm.store, paper, { vm.store.setReaderTheme(night, it.id); picker = false }, { picker = false })
+    androidx.compose.runtime.SideEffect { VolumeKeyPaging.playing = playback.playing }
+    val screen = androidx.compose.ui.platform.LocalView.current
+    val brightness = remember(revision) { vm.store.readerBrightness() }
+    androidx.compose.runtime.DisposableEffect(screen, brightness) {
+        val window = generateSequence(screen.context) { (it as? android.content.ContextWrapper)?.baseContext }
+            .filterIsInstance<android.app.Activity>().firstOrNull()?.window
+        val original = window?.attributes?.screenBrightness
+        if (window != null && brightness > 0) window.attributes = window.attributes.also {
+            it.screenBrightness = brightness.coerceAtLeast(10) / 100f
+        }
+        onDispose { if (window != null && original != null && brightness > 0) {
+            window.attributes = window.attributes.also { it.screenBrightness = original }
+        } }
+    }
+    androidx.compose.runtime.CompositionLocalProvider(LocalReaderPaper provides paper,
+        LocalPaperWarmth provides remember(revision) { vm.store.readerWarmth() }) {
+        QuranReaderContent(vm, surahNumber, startAyah, playback, openId, onPaper = { picker = true })
+    }
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun QuranReaderContent(vm: AppViewModel, surahNumber: Int, startAyah: Int?, playback: PlaybackUiState,
+    openId: Long, onPaper: () -> Unit) {
     val index by vm.quranIndex.collectAsState()
     val text by vm.quranText.collectAsState()
     val riwayaId by vm.riwaya.collectAsState()
@@ -1401,6 +1436,8 @@ fun QuranSurahScreen(
     } == true
 
     val mushafPages by vm.mushafPages.collectAsState()
+    val ranges by vm.pageRanges.collectAsState()
+    val layoutRiwaya by vm.mushafLayoutRiwaya.collectAsState()
     /// ظهور الأشرطة في العرض المصوَّر — تُبدَّل بنقرةٍ على الصفحة، وتبدأ
     /// **مخفيّة** كي يرى القارئ المصحف أوّل ما يفتحه لا الأدوات.
     var chromeVisible by rememberSaveable(surahNumber) { mutableStateOf(false) }
@@ -1516,6 +1553,7 @@ fun QuranSurahScreen(
                     else -> vm.downloadSurah(surah, r)
                 }
             },
+            onPaper = onPaper,
             onShare = { vm.shareText(surahText(), "مشاركة سورة ${surah.name}") },
             imageMode = imageMode,
             // 🔁 التبديل يحفظ الموضع في الاتجاهين — لا يعيد المستخدم إلى أوّل
@@ -1556,7 +1594,7 @@ fun QuranSurahScreen(
                     handledPageStart = startAyah ?: Int.MIN_VALUE
                     vm.setQuranImageMode(true)
                 } else {
-                    val first = com.ali.menbaradkshk.data.MushafGeometry
+                    val first = ranges.getOrNull(currentPage.coerceAtLeast(1) - 1)?.first ?: com.ali.menbaradkshk.data.MushafGeometry
                         .firstAyahOfPage(pageStarts, currentPage.coerceAtLeast(1))
                     vm.setQuranImageMode(false)
                     // الصفحة قد تكون في سورة أخرى (تُفتح شاشتها)، وإلا فيكفي
@@ -1578,7 +1616,7 @@ fun QuranSurahScreen(
         if (!imageMode || chromeVisible) HorizontalDivider()
 
         if (imageMode) {
-            if (mushafPages.isEmpty() || pageStarts.isEmpty()) {
+            if (layoutRiwaya != riwaya.id || mushafPages.isEmpty() || pageStarts.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
@@ -1619,13 +1657,15 @@ fun QuranSurahScreen(
                     modifier = Modifier.weight(1f),
                     riwayaId = riwaya.id,
                     pages = mushafPages,
+                    text = text,
+                    ranges = ranges,
                     pageAspect = mushafAspect,
                     pageStarts = pageStarts,
                     initialPage = if (currentPage > 0) {
                         currentPage
                     } else {
-                        com.ali.menbaradkshk.data.MushafGeometry
-                            .pageOfRef(mushafPages, mushafRef)
+                        ranges.indexOfFirst { anchor in it }.takeIf { it >= 0 }?.plus(1)
+                            ?: com.ali.menbaradkshk.data.MushafGeometry.pageOfRef(mushafPages, mushafRef)
                             .takeIf { it > 0 }
                             ?: com.ali.menbaradkshk.data.MushafGeometry
                                 .pageOfAyah(pageStarts, anchor)
@@ -1657,7 +1697,7 @@ fun QuranSurahScreen(
                         currentPage = page
                         // موضع القراءة يُحفظ من المصوَّر أيضاً، فـ«تابع
                         // القراءة» يعمل مهما كان النمط الذي يقرأ به.
-                        val flat = com.ali.menbaradkshk.data.MushafGeometry
+                        val flat = ranges.getOrNull(page - 1)?.first ?: com.ali.menbaradkshk.data.MushafGeometry
                             .firstAyahOfPage(pageStarts, page)
                         vm.store.setQuranLastAyah(flat)
                         // وعدّ صفحات الوِرد من مسار الحفظ نفسه.
@@ -1671,10 +1711,20 @@ fun QuranSurahScreen(
             return@Column
         }
 
+        val pagingScope = androidx.compose.runtime.rememberCoroutineScope()
+        androidx.compose.runtime.DisposableEffect(listState) {
+            val unregister = VolumeKeyPaging.register { direction ->
+                val first = listState.firstVisibleItemIndex
+                val step = listState.layoutInfo.visibleItemsInfo.size.coerceAtLeast(1)
+                val next = if (direction == VolumeKeyPaging.Dir.NEXT) first + step else first - step
+                pagingScope.launch { listState.scrollToItem(next.coerceIn(0, (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0))) }
+            }
+            onDispose { unregister() }
+        }
         LazyColumn(
             state = listState,
             // 🤏 التكبير بالإصبعين على النصّ كلّه — انظر [pinchToZoomFont].
-            modifier = Modifier.fillMaxSize().pinchToZoomFont { factor ->
+            modifier = Modifier.fillMaxSize().mushafWarmth(LocalPaperWarmth.current).background(Color(LocalReaderPaper.current.paper)).mushafFrame(FrameStyle.of(vm.store.readerFrame()), Color(LocalReaderPaper.current.accent)).pinchToZoomFont { factor ->
                 vm.store.setQuranFontSp(vm.store.quranFontSp() * factor)
             },
             contentPadding = PaddingValues(bottom = 32.dp),
@@ -1694,7 +1744,7 @@ fun QuranSurahScreen(
                         textAlign = TextAlign.Center,
                         fontSize = (fontSp * 0.92f).sp,
                         lineHeight = (fontSp * 1.8f).sp,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = Color(LocalReaderPaper.current.accent),
                     )
                 }
             }
@@ -1988,6 +2038,7 @@ private fun quranAccent(): Color =
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun QuranReaderBar(
+    onPaper: () -> Unit,
     surah: Surah,
     riwayaName: String,
     reciterName: String,
@@ -2063,6 +2114,7 @@ private fun QuranReaderBar(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            IconButton(onClick = onPaper) { Icon(androidx.compose.material.icons.Icons.Filled.Palette, "مظهر المصحف") }
             // 🔠 حجم الخطّ — لا يظهر في العرض المصوَّر لأنّ الصفحة صورةٌ لا
             // نصّ، والتكبير فيها بالإصبعين.
             if (!imageMode) {
@@ -2428,7 +2480,7 @@ private fun SurahHeader(surah: Surah) {
                 Text(
                     "سورة ${surah.name}",
                     style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = Color(LocalReaderPaper.current.accent),
                     modifier = Modifier.padding(horizontal = 12.dp),
                 )
                 GoldRule()
@@ -2437,7 +2489,7 @@ private fun SurahHeader(surah: Surah) {
             Text(
                 "${surah.placeLabel} • ${ayahsCountLabel(surah.ayahs)}",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = Color(LocalReaderPaper.current.ink).copy(alpha = .72f),
             )
         }
     }
@@ -2510,7 +2562,7 @@ private fun AyahRow(
             )
             .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
-        val ornament = quranOrnamentGold()
+        val ornament = Color(LocalReaderPaper.current.accent)
         Text(
             // رقم الآية داخل النصّ نفسه بين قوسي الزخرفة — كما في المصحف
             // الورقي، لا في عمود جانبيّ يقطع انسياب القراءة. ويُلوَّن بلون
@@ -2533,6 +2585,7 @@ private fun AyahRow(
             // ارتفاع السطر نسبيّ (٢×): الرسم العثماني بعلاماته يحتاج فسحة،
             // وبقيمة ثابتة كان النصّ المكبَّر يتراكب فيصير غير مقروء.
             lineHeight = (fontSp * 2f).sp,
+            color = Color(LocalReaderPaper.current.ink),
             textAlign = TextAlign.Justify,
             modifier = Modifier.fillMaxWidth(),
         )

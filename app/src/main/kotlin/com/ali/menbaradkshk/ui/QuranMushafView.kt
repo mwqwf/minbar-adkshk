@@ -1,5 +1,7 @@
 package com.ali.menbaradkshk.ui
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -34,6 +36,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import com.ali.menbaradkshk.data.MushafGeometry
@@ -60,6 +63,8 @@ fun QuranMushafView(
     /// يجوز أن يفترقا: صفحة رواية تحت إحداثيات أخرى إطارٌ على آية غيرها.
     riwayaId: String,
     pages: List<IntArray>,
+    text: List<String>,
+    ranges: List<IntRange>,
     /// نسبة عرض صفحة هذه الرواية إلى ارتفاعها — تختلف بينها بعد قصّ
     /// الهوامش، وأيّ خطأ فيها يُزيح مستطيلات الآيات عن مواضعها.
     pageAspect: Float,
@@ -79,6 +84,15 @@ fun QuranMushafView(
         initialPage = (initialPage - 1).coerceIn(0, MushafRepository.PAGE_COUNT - 1),
         pageCount = { MushafRepository.PAGE_COUNT },
     )
+
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    androidx.compose.runtime.DisposableEffect(state) {
+        val unregister = VolumeKeyPaging.register { direction ->
+            val step = if (direction == VolumeKeyPaging.Dir.NEXT) 1 else -1
+            scope.launch { state.animateScrollToPage((state.currentPage + step).coerceIn(0, state.pageCount - 1)) }
+        }
+        onDispose { unregister() }
+    }
 
     // الصفحة المطلوبة قد تصل **بعد** أوّل تركيب (تُشتقّ من الفهرس حين يجهز)،
     // و`initialPage` لا يُقرأ إلا مرّة واحدة. وهذا الأثر لا ينازع المستخدم:
@@ -119,6 +133,10 @@ fun QuranMushafView(
             pageAspect = pageAspect,
             pageNumber = index + 1,
             rects = pages.getOrElse(index) { IntArray(0) },
+            fallbackText = remember(index, ranges, text) {
+                val range = ranges.getOrNull(index)
+                if (range == null || range.last >= text.size) "" else range.joinToString(" ۝ ") { text[it] }
+            },
             activeAyah = activeAyah,
             localPath = localPage(index + 1),
             onAyahTap = onAyahTap,
@@ -133,6 +151,7 @@ private fun MushafPage(
     pageAspect: Float,
     pageNumber: Int,
     rects: IntArray,
+    fallbackText: String,
     activeAyah: Int,
     localPath: String?,
     onAyahTap: (Int) -> Unit,
@@ -178,12 +197,20 @@ private fun MushafPage(
     /// عدّاد «إعادة المحاولة»: رفعه يغيّر مفتاح النموذج فيُعاد جلب الصفحة.
     var retryKey by remember(pageNumber) { mutableIntStateOf(0) }
 
-    val highlight = SecondaryGold.copy(alpha = .28f)
+    val paper = LocalReaderPaper.current
+    val ink = androidx.compose.ui.graphics.Color(paper.ink)
+    val filter = remember(ink) {
+        androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix(mushafInkMatrix(ink.red, ink.green, ink.blue)))
+    }
+    val sky = rememberMinbarSky(paper.isDark)
+    val highlight = androidx.compose.ui.graphics.Color(paper.accent).copy(alpha = .28f)
 
     Box(
         Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface)
+            .mushafWarmth(LocalPaperWarmth.current)
+            .then(if (paper.layout.floats) Modifier.skyPaper(sky) else Modifier.background(androidx.compose.ui.graphics.Color(paper.paper)))
+            .padding(paper.layout.insetDp.dp)
             // ⚠️ التحويل **مقيَّد بحال التكبير**: `transformable` يبتلع السحب
             // الأفقيّ بإصبع واحد، فكان تقليب الصفحات لا يعمل أصلاً — والتقليب
             // هو الفعل الأساسيّ في المصحف، والتكبير ثانويّ. فما دام المقياس
@@ -205,8 +232,8 @@ private fun MushafPage(
                 //
                 // ولأنّ الصندوق صار بنسبة الصورة تماماً، يملؤه الرسم بلا
                 // هوامش، فتبقى الإحداثيات (نسبةٌ من الصورة) منطبقةً عليه.
-                .fillMaxSize()
                 .aspectRatio(pageAspect)
+                .mushafPageChrome(paper.layout, androidx.compose.ui.graphics.Color(paper.paper), androidx.compose.ui.graphics.Color(paper.frameColor), paper.isDark)
                 // المقاس المقيس هنا هو مرجع تقييد السحب أعلاه — بعد النسبة
                 // وقبل الطبقة المحوَّلة (التحويل لا يمسّ مقاس التخطيط).
                 .onSizeChanged { boxSize = it }
@@ -261,6 +288,7 @@ private fun MushafPage(
                 // يُرسَل إلى الخادم أصلاً).
                 model = (localPath?.let { "file://$it" } ?: MushafRepository.pageUrl(riwayaId, pageNumber)) +
                     if (retryKey > 0) "#retry$retryKey" else "",
+                colorFilter = filter,
                 contentDescription = "صفحة $pageNumber من المصحف",
                 modifier = Modifier.fillMaxSize(),
                 contentScale = androidx.compose.ui.layout.ContentScale.FillBounds,
@@ -296,21 +324,22 @@ private fun MushafPage(
         // وهما **خارج** الطبقة المحوَّلة كي لا يكبّرهما التكبير ولا يزيحهما
         // السحب فتخرجا مع الصفحة.
         when (imageState) {
-            is AsyncImagePainter.State.Loading -> CircularProgressIndicator()
-            is AsyncImagePainter.State.Error -> Column(
+            is AsyncImagePainter.State.Success -> Unit
+            else -> Column(
                 modifier = Modifier.padding(32.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(
-                    "تعذّر جلب صفحة $pageNumber — تحقّق من الاتصال",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-                TextButton(onClick = { retryKey += 1 }) { Text("إعادة المحاولة") }
-                TextButton(onClick = onChromeToggle) { Text("أظهر الأدوات") }
+                if (fallbackText.isNotBlank()) {
+                    Text(fallbackText, modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                        color = ink, fontFamily = Amiri,
+                        style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+                }
+                if (imageState is AsyncImagePainter.State.Error) {
+                    Text("تعذّر جلب صورة الصفحة $pageNumber", color = ink)
+                    TextButton(onClick = { retryKey += 1 }) { Text("إعادة المحاولة", color = ink) }
+                    TextButton(onClick = onChromeToggle) { Text("أظهر الأدوات", color = ink) }
+                } else if (fallbackText.isBlank()) CircularProgressIndicator()
             }
-            else -> Unit
         }
     }
 }

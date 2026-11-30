@@ -159,10 +159,15 @@ class SupportRepository private constructor(context: Context) {
         }
     }
 
-    /** مرفق محلّي (مسار مطلق) أو مفتاح في R2 يُقرأ عبر minbar-api. */
-    suspend fun attachmentUri(path: String): Uri {
-        if (path.startsWith("/")) return Uri.fromFile(File(path))
-        return Uri.parse(MinbarApi.mediaUrl(path))
+    internal fun draftRecording(message: SupportMessage): File? {
+        if (!message.pending && !message.failed) return null
+        val draft = store.pending().firstOrNull { it.id == message.id && it.audioFile == message.audioPath }
+            ?: return null
+        return store.checkedRecording(draft)?.takeIf { it.isFile }
+    }
+
+    internal suspend fun readPrivateMedia(key: String): ByteArray = withContext(Dispatchers.IO) {
+        ListenerMedia.read(key, AppConfigRepository.get(appContext).privateMediaHeaders())
     }
 
     suspend fun enqueue(
@@ -201,8 +206,9 @@ class SupportRepository private constructor(context: Context) {
 
     suspend fun deleteThread(threadId: String) = withContext(Dispatchers.IO) {
         outboxOperation.withLock {
-            MinbarApi.deleteUser(appContext, "/v1/me/support/threads/$threadId")
+            val cleanupPending = MinbarApi.deleteUser(appContext, "/v1/me/support/threads/$threadId")
             store.discardThread(threadId)
+            cleanupPending
         }
     }
 
@@ -212,9 +218,10 @@ class SupportRepository private constructor(context: Context) {
             // An already-dequeued worker cannot recreate its thread after this point.
             withContext(NonCancellable) {
                 WorkManager.getInstance(appContext).cancelUniqueWork(WORK_NAME)
-                SubmissionRepository.get(appContext).deleteCloudIdentityData()
+                val cleanupPending = SubmissionRepository.get(appContext).deleteCloudIdentityData()
                 store.clearAll()
                 AppConfigRepository.get(appContext).resetInstallId()
+                cleanupPending
             }
         }
     }

@@ -167,6 +167,7 @@ internal data class AdminGrant(
     val canPublishGuardedGeneralNotice: Boolean = false,
     val canSaveGuardedTranscriptDraft: Boolean = false,
     val canSaveGuardedTranscriptDraftImage: Boolean = false,
+    val email: String = "",
 )
 
 internal fun decodeAdminGrant(response: JSONObject): AdminGrant? {
@@ -176,6 +177,7 @@ internal fun decodeAdminGrant(response: JSONObject): AdminGrant? {
     val role = verifiedAdminRole(response.optString("role")) ?: return null
     return AdminGrant(
         role = role,
+        email = who,
         canIssueInvites = role == AdminRole.Owner && response.opt("canIssueInvites") == true,
         canEditLessonMetadata = response.opt("canEditLessonMetadata") == true,
         canRestoreArchivedLesson = response.opt("canRestoreArchivedLesson") == true,
@@ -234,6 +236,9 @@ internal class VerifiedAdminSession internal constructor(
     private val token: String,
     private val onRejected: () -> Unit,
 ) {
+    val email: String get() = sessionGrant.email
+    fun tokenFingerprint(): String = MessageDigest.getInstance("SHA-256")
+        .digest(token.toByteArray()).joinToString("") { "%02x".format(it) }
     val role: AdminRole get() = sessionGrant.role
     val accountKey: String get() = sessionGrant.accountKey
     private val stageLock = Mutex()
@@ -822,10 +827,10 @@ internal object AdminBridgeApi {
         token.length in 16..8192 && token.all { it in '!'..'~' }
     private fun validToken(token: String): Boolean = token.length <= 2048 && validBearer(token)
 
-    suspend fun redeem(code: String): String = withContext(Dispatchers.IO) {
+    suspend fun redeem(code: String, identity: String): String = withContext(Dispatchers.IO) {
         val payload = JSONObject().put("code", requireNotNull(normalizedAdminCode(code)))
             .put("device", "${Build.MANUFACTURER} ${Build.MODEL}".trim().take(80))
-        send("POST", "/access/redeem", payload).optString("token").takeIf(::validToken)
+        send("POST", "/access/redeem", payload, identity).optString("token").takeIf(::validToken)
             ?: throw IOException("Invalid session response")
     }
 

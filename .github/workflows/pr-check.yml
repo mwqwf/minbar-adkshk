@@ -38,7 +38,14 @@ jobs:
       # ⛔ خطوةٌ لكل فحص لا خطوةٌ للثلاثة: حين تفشل واحدة يقول اسمُ الخطوة أيُّها
       #    فشل، بلا تنقيبٍ في سجلٍّ طويل.
       - name: الاختبارات
-        run: chmod +x gradlew && ./gradlew :app:testDebugUnitTest --no-daemon
+        run: |
+          chmod +x gradlew
+          if ! ./gradlew :app:testDebugUnitTest --no-daemon; then
+            # إذا تعذّر جلب منصة أندرويد للاختبارات، أعد الفحوص نفسها من مرآة Maven Central.
+            grep -q 'MavenArtifactFetcher' app/build/test-results/testDebugUnitTest/TEST-*.xml || exit 1
+            JAVA_TOOL_OPTIONS="-Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2" \
+              ./gradlew :app:testDebugUnitTest --no-daemon
+          fi
       # 🔒 بوّابةٌ لا تقرير: الدَّين القديم صُفِّي في هذه الدفعة نفسها (ستّة
       #    أخطاء: عطلا أندرويد ٦، وإقرارا media3، وإنذاران كاذبان مكتومان
       #    بسببهما المكتوب). فمن أدخل خطأ lint جديداً بعد اليوم لا يمرّ.

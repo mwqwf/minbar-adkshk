@@ -16,10 +16,10 @@ class SubmissionRepository private constructor(context: Context) {
     private val appContext = context.applicationContext
 
     /** حذف كل ما يخصّ هذا الجهاز على الخادم (مساهمات ورسائل ومرفقات). */
-    suspend fun deleteCloudIdentityData() {
+    suspend fun deleteCloudIdentityData(): Boolean {
         // ⚠️ على IO: «حذف بياناتي» يُنادى من `viewModelScope` (الخيط الرئيسي)،
         // فكان الحذف السحابيّ يفشل دائماً بـ`NetworkOnMainThreadException`.
-        withContext(Dispatchers.IO) {
+        return withContext(Dispatchers.IO) {
             MinbarApi.deleteUser(appContext, "/v1/me")
         }
     }

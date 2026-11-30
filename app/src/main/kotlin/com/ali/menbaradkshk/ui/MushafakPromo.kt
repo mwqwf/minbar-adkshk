@@ -105,7 +105,10 @@ object MushafakPromo {
             val opened = runCatching {
                 context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }.isSuccess
-            if (opened) return
+            if (opened) {
+                markClicked(context)
+                return
+            }
         }
     }
 }
@@ -136,14 +139,14 @@ fun MushafakButton(modifier: Modifier = Modifier) {
             Column(Modifier.weight(1f)) {
                 Text("تطبيق «مصحفك»", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 Text(
-                    "حفظٌ وتسميعٌ وتلاواتٌ وأذكار — مجاناً",
+                    "سمّع ما تحفظ، وراجع مواضع الخطأ، وتابع وِردك اليوميّ",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                 )
             }
             Spacer(Modifier.width(8.dp))
             Text(
-                if (installed) "افتح" else "حمّل",
+                if (installed) "افتح" else "جرّبه مجانًا",
                 color = accent,
                 fontWeight = FontWeight.Bold,
             )
@@ -186,7 +189,6 @@ fun MushafakReminderDialog(onDismiss: () -> Unit) {
         },
         confirmButton = {
             Button(onClick = {
-                MushafakPromo.markClicked(context)
                 MushafakPromo.open(context)
                 onDismiss()
             }) {

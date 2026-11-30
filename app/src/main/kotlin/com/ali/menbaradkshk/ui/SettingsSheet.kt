@@ -643,7 +643,7 @@ fun SettingsDrawerContent(vm: AppViewModel, requestNotifications: () -> Unit) {
                     SettingsTile(
                         icon = Icons.Filled.Save,
                         title = "حفظ نسخة من بياناتي",
-                        subtitle = "المفضّلة والقوائم والسجل والتقدّم — ملف على جهازك",
+                        subtitle = "المفضّلة والسجل والتقدّم وقوائم الإصدارات السابقة في ملف على جهازك",
                         onClick = { exportLauncher.launch("minbar-backup.json") },
                     )
                 }
@@ -949,7 +949,7 @@ fun SettingsDrawerContent(vm: AppViewModel, requestNotifications: () -> Unit) {
             title = { Text("حذف بياناتي") },
             text = {
                 Text(
-                    "سيُحذف سجل مساهماتك وملفاتها من السحابة، ثم تُمسح المفضلة والقوائم والسجل والتنزيلات من هذا الجهاز. لا يمكن التراجع.",
+                    "سيُحذف سجل مساهماتك وملفاتها من السحابة، ثم تُمسح المفضّلة والسجل والتقدّم والتنزيلات وأي قوائم قديمة من هذا الجهاز. لا يمكن التراجع.",
                 )
             },
             confirmButton = {

@@ -257,6 +257,7 @@ fun HomeScreen(
                 item(key = "resume") { ResumeCard(vm, resume) }
             }
 
+            item(key = "home-mushafak") { MushafakButton(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) }
             item(key = "home-archive-doors") { HomeArchiveDoors(vm) }
 
             // يسقط وِرد اليوم في وضع «المحفوظ فقط» إن لم يكن منزَّلاً:
@@ -1113,6 +1114,7 @@ fun LibraryScreen(vm: AppViewModel, state: ContentState) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item { SavedOnlyBar(vm) }
+        item(key = "library-mushafak") { MushafakButton() }
         items(categories, key = Category::id) { category ->
             val count = counts[category.id] ?: 0
             SectionCard(

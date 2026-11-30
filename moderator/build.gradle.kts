@@ -1,0 +1,78 @@
+plugins {
+    id("com.android.library")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+
+android {
+    namespace = "com.ali.ishaqiyin_admin"
+    compileSdk = 36
+    defaultConfig {
+        minSdk = 24
+        consumerProguardFiles("consumer-rules.pro")
+        buildConfigField("int", "VERSION_CODE", "2030")
+        buildConfigField("String", "VERSION_NAME", "\"1.8.7\"")
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+        isCoreLibraryDesugaringEnabled = true
+    }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+}
+kotlin {
+    compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
+}
+
+dependencies {
+    val composeBom = platform("androidx.compose:compose-bom:2026.06.00")
+    implementation(composeBom)
+
+    implementation("androidx.core:core-ktx:1.17.0")
+    implementation("androidx.activity:activity-compose:1.13.0")
+    // صريحة رغم أنّها تأتي غير مباشرة (تُحلّ إلى 1.5.7): فحص AGP 9 الحاسم
+    // `InvalidFragmentVersionForActivityResult` لا يرى النسخة المُحلَّلة حين
+    // تكون غير مباشرة فيوقف بناء النشر بخطأ كاذب.
+    implementation("androidx.fragment:fragment:1.8.9")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.10.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0")
+    implementation("androidx.navigation:navigation-compose:2.9.8")
+    // طابور رفع الدروس دون اتصال (يستأنف تلقائياً بعد انقطاع أو إغلاق).
+    implementation("androidx.work:work-runtime-ktx:2.11.2")
+
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.ui:ui-tooling-preview")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-extended")
+    debugImplementation("androidx.compose.ui:ui-tooling")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
+
+    // معاينة الصوت (مساهمات/دروس مشبوهة) وفقاعات صوت الدردشة + فيديو الدردشة.
+    val media3Version = "1.10.1"
+    implementation("androidx.media3:media3-exoplayer:$media3Version")
+    implementation("androidx.media3:media3-ui:$media3Version")
+    implementation("androidx.media3:media3-datasource-okhttp:$media3Version")
+
+    // صور الأعضاء وصورة المجموعة (بديل cached_network_image).
+    implementation("io.coil-kt.coil3:coil-compose:3.2.0")
+    implementation("io.coil-kt.coil3:coil-network-okhttp:3.2.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // قصّ صور صفحات الكتاب في محرر «النص المشروح».
+    implementation("com.vanniktech:android-image-cropper:4.6.0")
+
+    implementation("androidx.exifinterface:exifinterface:1.3.7")
+
+    // ⛔ لا WebRTC: المكالمات أُلغيت (2026-09-11) وبقيت مكتبتها تشحن
+    //    `libjingle_peerconnection_so` ‏١١٫٥ م.ب لكل معالج بلا مستدعٍ واحد — حُذفت
+    //    2026-09-12، ولم يبقَ في الحزمة إلا مكتبتان صغيرتان من AndroidX (١٧ ك.ب).
+
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+
+    testImplementation("junit:junit:4.13.2")
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
+
+}

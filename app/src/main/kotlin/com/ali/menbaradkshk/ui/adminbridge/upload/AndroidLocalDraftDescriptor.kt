@@ -34,8 +34,10 @@ internal class AndroidLocalDraftDescriptor private constructor(
                 if (file.absoluteFile != file.canonicalFile) throw IOException("Unsafe local merge draft")
                 val before = Os.lstat(file.path)
                 if (!sameRegular(before, before, draft.byteCount)) throw IOException("Invalid local merge draft")
+                // Linux UAPI O_CLOEXEC on Android ABIs; the SDK exports its name from API 27.
+                val closeOnExec = if (android.os.Build.VERSION.SDK_INT >= 27) OsConstants.O_CLOEXEC else 0x80000
                 val flags = OsConstants.O_RDONLY or OsConstants.O_NOFOLLOW or
-                    OsConstants.O_CLOEXEC or OsConstants.O_NONBLOCK
+                    closeOnExec or OsConstants.O_NONBLOCK
                 checkActive()
                 val raw = Os.open(file.path, flags, 0)
                 val descriptor = try {
@@ -51,7 +53,7 @@ internal class AndroidLocalDraftDescriptor private constructor(
                     val fd = descriptor.fileDescriptor
                     val opened = Os.fstat(fd)
                     if (!sameRegular(before, opened, draft.byteCount) ||
-                        Os.fcntlInt(fd, OsConstants.F_GETFL, 0) and OsConstants.O_ACCMODE != OsConstants.O_RDONLY)
+                        descriptor.statusFlags() and OsConstants.O_ACCMODE != OsConstants.O_RDONLY)
                         throw IOException("Local merge descriptor changed")
                     verifyLocalDraftBytes(draft.byteCount, draft.sha256, checkActive) { offset, buffer, limit ->
                         Os.pread(fd, buffer, 0, limit, offset)
@@ -81,3 +83,11 @@ private fun sameRegular(a: StructStat, b: StructStat, size: Long): Boolean =
 /** Do not surface a file name or URI through platform diagnostics. */
 private inline fun <T> localIo(block: () -> T): T = try { block() }
 catch (_: ErrnoException) { throw IOException("Local merge descriptor unavailable") }
+
+/** Inspect the same open file description on Android versions preceding the public fcntl API. */
+internal fun ParcelFileDescriptor.statusFlags(): Int {
+    if (android.os.Build.VERSION.SDK_INT >= 30) return Os.fcntlInt(fileDescriptor, OsConstants.F_GETFL, 0)
+    return File("/proc/self/fdinfo/$fd").useLines { lines ->
+        lines.firstOrNull { it.startsWith("flags:") }?.substringAfter(':')?.trim()?.toIntOrNull(8)
+    } ?: throw IOException("Descriptor flags unavailable")
+}

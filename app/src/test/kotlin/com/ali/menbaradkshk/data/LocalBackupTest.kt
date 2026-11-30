@@ -39,6 +39,27 @@ class LocalBackupTest {
         assertEquals(25, store.quranLastAyah())
     }
 
+    @Test fun erasingPersonalDataClearsDhikrFavoritesAndTasbihHistory() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val legacy = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+        legacy.edit().putLong("flutter.tasbih_total", 7L).commit()
+        store.toggleAdhkarFavorite("morning", 0)
+        store.setTasbihCount(4)
+        store.addTasbih(4)
+        store.setTasbihTarget(99)
+        assertTrue(store.isAdhkarFavorite("morning", 0))
+        assertEquals(4L, store.tasbihToday())
+
+        store.clearPersonalData()
+
+        assertTrue(store.adhkarFavorites().isEmpty())
+        assertEquals(0, store.tasbihCount())
+        assertEquals(0L, store.tasbihToday())
+        assertEquals(0L, store.tasbihTotal())
+        assertFalse(legacy.contains("flutter.tasbih_total"))
+        assertEquals(99, store.tasbihTarget())
+    }
+
     @Test fun anyMalformedKnownFieldRejectsAllOtherwiseValidWrites() {
         store.toggleFavorite("original")
         store.setQuranLastAyah(25)

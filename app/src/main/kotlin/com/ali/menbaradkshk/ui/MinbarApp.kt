@@ -27,7 +27,6 @@ import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.HistoryEdu
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.MicExternalOn
 import androidx.compose.material.icons.filled.Menu
@@ -35,7 +34,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.AlertDialog
@@ -83,38 +81,31 @@ private data class RootTab(
     val selectedIcon: ImageVector,
 )
 
-/// الشريط السفلي خمسة تبويبات: «المفضّلة» اندمجت في «قوائمي» (صارت تبويباً
-/// داخلها)، وحلّت مكانها «الأذكار» — فبقي العدد كما هو ولم يُفقد شيء.
 private val rootTabs = listOf(
     RootTab(Route.Home, "الرئيسية", MihrabIcons.Outlined, MihrabIcons.Filled),
     RootTab(Route.Library, "المكتبة", Icons.AutoMirrored.Outlined.LibraryBooks, Icons.AutoMirrored.Filled.LibraryBooks),
-    RootTab(Route.Adhkar, "الأذكار", Icons.Outlined.Star, Icons.Filled.Star),
-    RootTab(Route.MyLists, "قوائمي", Icons.Outlined.LibraryMusic, Icons.Filled.LibraryMusic),
-    // «المصحف» حلّت محلّ «تنزيلاتي» في الشريط السفلي: المصحف يُفتح كل يوم
-    // فيستحقّ مكاناً دائماً، والتنزيلات تُزار عند الحاجة فانتقلت إلى
-    // الإجراءات السريعة في الرئيسية بلا فقدان أيّ وظيفة.
     RootTab(Route.Quran, "المصحف", Icons.AutoMirrored.Outlined.MenuBook, Icons.AutoMirrored.Filled.MenuBook),
+    RootTab(Route.Adhkar, "الأذكار", Icons.Outlined.Star, Icons.Filled.Star),
 )
 
 /** مفتاح حالة يميّز محتوى المسار، ويتجاهل startAtMs المؤقت لنفس الدرس. */
 private fun routeStateKey(route: Route): String = when (route) {
     Route.Home -> "Home"
     Route.Library -> "Library"
-    Route.MyLists -> "MyLists"
     Route.Adhkar -> "Adhkar"
-    is Route.AdhkarSection -> "AdhkarSection:${route.id}"
+    is Route.AdhkarSection -> "AdhkarSection:${route.id}:${route.index}"
     Route.AdhkarReminders -> "AdhkarReminders"
     Route.AdhkarFavorites -> "AdhkarFavorites"
     is Route.Tasbih -> "Tasbih:${route.section}:${route.index}"
     Route.Downloads -> "Downloads"
     Route.Quran -> "Quran"
     is Route.QuranSurah -> "QuranSurah:${route.number}"
-    Route.Favorites -> "Favorites"
+
     is Route.Category -> "Category:${route.id}"
     is Route.Subcategory -> "Subcategory:${route.id}"
     is Route.Lesson -> "Lesson:${route.id}"
     is Route.Search -> "Search:${route.initial}"
-    is Route.Playlist -> "Playlist:${route.id}"
+
     Route.Radio -> "Radio"
     Route.Car -> "Car"
     Route.Stats -> "Stats"
@@ -233,7 +224,7 @@ fun MinbarApp(vm: AppViewModel, requestNotifications: () -> Unit) {
     var mushafakChecked by rememberSaveable { mutableStateOf(false) }
     var mushafakVisible by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(route, overlayShown, nudgeVisible) {
-        if (mushafakChecked || route != Route.Home || overlayShown || nudgeVisible) return@LaunchedEffect
+        if (mushafakChecked || route !in setOf(Route.Home, Route.Library) || overlayShown || nudgeVisible) return@LaunchedEffect
         // مهلةٌ قصيرة: لا يزاحم التذكيرُ أوّلَ نظرةٍ على الرئيسية.
         kotlinx.coroutines.delay(2500)
         mushafakChecked = true
@@ -537,16 +528,15 @@ fun MinbarApp(vm: AppViewModel, requestNotifications: () -> Unit) {
                 when (val current = route) {
                 Route.Home -> HomeScreen(vm, content, playback)
                 Route.Library -> LibraryScreen(vm, content)
-                Route.MyLists -> MyListsScreen(vm, playback)
-                Route.Adhkar -> AdhkarScreen(vm)
-                is Route.AdhkarSection -> AdhkarSectionScreen(vm, current.id)
-                Route.AdhkarReminders -> AdhkarRemindersScreen(vm, requestNotifications)
-                Route.AdhkarFavorites -> AdhkarFavoritesScreen(vm)
-                is Route.Tasbih -> TasbihScreen(vm, current.section, current.index)
+                Route.Adhkar -> WirdAppearance(vm.store) { AdhkarScreen(vm) }
+                is Route.AdhkarSection -> WirdAppearance(vm.store) { AdhkarSectionScreen(vm, current.id, current.index) }
+                Route.AdhkarReminders -> WirdAppearance(vm.store) { AdhkarRemindersScreen(vm, requestNotifications) }
+                Route.AdhkarFavorites -> WirdAppearance(vm.store) { AdhkarFavoritesScreen(vm) }
+                is Route.Tasbih -> WirdAppearance(vm.store) { TasbihScreen(vm, current.section, current.index) }
                 Route.Downloads -> DownloadsScreen(vm)
                 Route.Quran -> QuranIndexScreen(vm)
                 is Route.QuranSurah -> QuranSurahScreen(vm, current.number, current.ayah, playback, openId = current.openId)
-                Route.Favorites -> MyListsScreen(vm, playback, initialTab = 0)
+
                 is Route.Category -> CategoryScreen(vm, current.id, content)
                 is Route.Subcategory -> LessonsScreen(vm, current.id, playback)
                 is Route.Search -> SearchScreen(vm, current.initial, playback)
@@ -561,7 +551,7 @@ fun MinbarApp(vm: AppViewModel, requestNotifications: () -> Unit) {
                         PlayerScreen(vm, lesson, current.startAtMs, playback)
                     }
                 }
-                is Route.Playlist -> PlaylistDetailScreen(vm, current.id)
+
                 Route.Radio -> RadioScreen(vm)
                 Route.Car -> CarScreen(vm, playback)
                 Route.Stats -> StatsScreen(vm)
@@ -687,7 +677,7 @@ private fun UpdateScreen(
             )
             Spacer(Modifier.height(10.dp))
             Text(
-                "تنزيلاتك وقوائمك ومواضع استماعك تبقى كما هي.",
+                "ستحتفظ بتنزيلاتك ومواضع استماعك بعد التحديث.",
                 style = MaterialTheme.typography.bodyMedium,
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -792,7 +782,7 @@ private fun LessonUpdateNudge(
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "تنزيلاتك وقوائمك تبقى كما هي.",
+                    "ستحتفظ بتنزيلاتك بعد التحديث.",
                     style = MaterialTheme.typography.bodyMedium,
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -844,13 +834,11 @@ private fun QuranBookmarksAction(vm: AppViewModel) {
     }
 }
 
-
 // يأخذ `content` المُجمَّع من الواجهة (لا `state.value` مباشرة) كي يتفاعل
 // العنوان مع وصول البيانات/تغيّرها بدل التجمّد على أول قراءة.
 private fun titleFor(route: Route, vm: AppViewModel, content: ContentState): String = when (route) {
     Route.Home -> "منبر ادكصهك"
     Route.Library -> "المكتبة"
-    Route.MyLists -> "قوائمي"
     Route.Adhkar -> "الأذكار"
     is Route.AdhkarSection -> com.ali.menbaradkshk.data.Adhkar.titleFor(route.id)
     Route.AdhkarReminders -> "تذكيرات الأذكار"
@@ -860,12 +848,12 @@ private fun titleFor(route: Route, vm: AppViewModel, content: ContentState): Str
     Route.Quran -> "المصحف الكامل"
     // اسم السورة نفسه عنواناً — أوضح من كلمة «المصحف» المكرَّرة.
     is Route.QuranSurah -> vm.quranSurahName(route.number)
-    Route.Favorites -> "المفضّلة"
+
     is Route.Category -> content.categoryById[route.id]?.name ?: "الأقسام"
     is Route.Subcategory -> content.subcategoryById[route.id]?.name ?: "الدروس"
     is Route.Lesson -> "الآن يُشغَّل"
     is Route.Search -> "بحث"
-    is Route.Playlist -> vm.store.playlists().firstOrNull { it.id == route.id }?.name ?: "قائمة التشغيل"
+
     Route.Radio -> "إذاعة منبر"
     Route.Car -> "وضع القيادة"
     Route.Stats -> "حصادك"

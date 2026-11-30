@@ -17,7 +17,7 @@ internal sealed interface AdminGoogleResult {
     data object Cancelled : AdminGoogleResult
     data object Unavailable : AdminGoogleResult
     data object NoAccount : AdminGoogleResult
-    data object NotAuthorized : AdminGoogleResult
+    class NeedsApproval(val identity: String) : AdminGoogleResult
     data object Retry : AdminGoogleResult
 }
 
@@ -35,8 +35,12 @@ internal suspend fun signInExistingAdminWithGoogle(
             credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
         ) return AdminGoogleResult.Unavailable
         val identityToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
-        // No Firebase fallback, automatic enrollment, access request, or client-side role grant.
-        AdminGoogleResult.Issued(AdminBridgeApi.exchangeIdentity(identityToken))
+        try {
+            AdminGoogleResult.Issued(AdminBridgeApi.exchangeIdentity(identityToken))
+        } catch (e: AdminBridgeFailure) {
+            if (e.statusCode in setOf(401, 403)) AdminGoogleResult.NeedsApproval(identityToken)
+            else throw e
+        }
     } catch (e: CancellationException) {
         throw e
     } catch (_: GetCredentialCancellationException) {
@@ -45,11 +49,6 @@ internal suspend fun signInExistingAdminWithGoogle(
         AdminGoogleResult.NoAccount
     } catch (_: GetCredentialException) {
         AdminGoogleResult.Unavailable
-    } catch (e: AdminBridgeFailure) {
-        when (e.statusCode) {
-            401, 403 -> AdminGoogleResult.NotAuthorized
-            else -> AdminGoogleResult.Retry
-        }
     } catch (_: IOException) {
         AdminGoogleResult.Retry
     } catch (_: Exception) {

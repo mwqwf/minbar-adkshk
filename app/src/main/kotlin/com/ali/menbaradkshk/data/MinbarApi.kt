@@ -65,7 +65,7 @@ object MinbarApi {
         val connection = (URL(base + path).openConnection() as HttpURLConnection).apply {
             connectTimeout = CONNECT_TIMEOUT_MS
             readTimeout = READ_TIMEOUT_MS
-            instanceFollowRedirects = method != "DELETE"
+            instanceFollowRedirects = headers.isEmpty() && method != "DELETE"
             requestMethod = method
             setRequestProperty("User-Agent", UA)
             setRequestProperty("Accept", "application/json")
@@ -275,27 +275,25 @@ object MinbarApi {
     /** معرّف التثبيت المستقرّ — نفس ما يسجّله [AppConfigRepository.installId]. */
     fun deviceId(context: Context): String = AppConfigRepository.get(context).installId()
 
-    /** رابط قراءة عام لمرفق في R2 بمفتاحه (مرفقات الدعم وصور النصوص). */
+    /** رابط الوسائط العام للمواد المنشورة فقط. */
     fun mediaUrl(key: String): String = "${BASES[0]}/media/$key"
 
-    private fun userHeaders(context: Context): Map<String, String> = mapOf("X-Device-Id" to deviceId(context))
-
     private fun requestUser(context: Context, path: String, method: String, body: String?): String =
-        request(path, method, body, userHeaders(context))
+        request(path, method, body, AppConfigRepository.get(context).privateMediaHeaders())
 
     fun getUser(context: Context, path: String): JSONObject = JSONObject(requestUser(context, path, "GET", null))
     fun postUser(context: Context, path: String, body: JSONObject): JSONObject =
         JSONObject(requestUser(context, path, "POST", body.toString()).ifBlank { "{}" })
     fun putUser(context: Context, path: String, body: JSONObject): JSONObject =
         JSONObject(requestUser(context, path, "PUT", body.toString()).ifBlank { "{}" })
-    fun deleteUser(context: Context, path: String) {
+    fun deleteUser(context: Context, path: String): Boolean {
         val receipt = JSONObject(requestUser(context, path, "DELETE", null).ifBlank { "{}" })
         // Unlike optBoolean(), opt() does not coerce a JSON string to a Boolean.
-        requireSupportDeletionReceipt(receipt.opt("ok"))
+        return requireSupportDeletionReceipt(receipt.opt("ok"), receipt.opt("attachmentCleanupPending"))
     }
 
     /**
-     * رفع مرفق المستخدم (`PUT /v1/upload/{kind}/{name}`) ببثّ ثابت الطول وتبليغ
+     * رفع مرفق المستخدم (`PUT /v1/private-upload/{kind}/{name}`) ببثّ ثابت الطول وتبليغ
      * النسبة. يعيد `{key, sha256, sizeBytes}`. إلى `minbar-api` وحده: المرآة
      * لا تقبل غير GET (انظر [baseOrder]).
      */
@@ -310,7 +308,8 @@ object MinbarApi {
         val resolver = context.contentResolver
         val total = resolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
         require(total > 0L) { "تعذّر قراءة الملف." }
-        val path = "/v1/upload/$kind/" + encode(name)
+        require(kind in setOf("support", "submissions", "transcripts"))
+        val path = "/v1/private-upload/$kind/" + encode(name)
         var last: IOException? = null
         // المرآة لا تقبل PUT (انظر [baseOrder]) — الرفع إلى `minbar-api` وحده.
         for (index in listOf(0)) {
@@ -324,7 +323,10 @@ object MinbarApi {
                     setFixedLengthStreamingMode(total)
                     setRequestProperty("User-Agent", UA)
                     setRequestProperty("Content-Type", contentType)
-                    setRequestProperty("X-Device-Id", deviceId(context))
+                    instanceFollowRedirects = false
+                    AppConfigRepository.get(context).privateMediaHeaders().forEach { (name, value) ->
+                        setRequestProperty(name, value)
+                    }
                 }
                 connection.outputStream.use { output ->
                     resolver.openInputStream(uri)!!.use { input ->

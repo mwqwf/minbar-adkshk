@@ -39,6 +39,7 @@ internal object LessonLoudness {
 }
 
 /** يربط المحسِّن بجلسة صوت المشغّل ويطبّق خطّة العنصر الحاليّ. كلّ أعطال الجهاز تُبتلع: التشغيل أولاً. */
+@androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 internal class LessonLoudnessApplier(private val player: Player) {
     private var enhancer: LoudnessEnhancer? = null
     private var sessionId: Int = C.AUDIO_SESSION_ID_UNSET

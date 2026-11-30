@@ -23,7 +23,7 @@ internal object OrderedOpusMergeJoin {
     private const val BIT_RATE = 64_000
 
     fun copyVerified(input: ParcelFileDescriptor, expected: Long, sha: String, dest: File, check: () -> Unit) {
-        val access = Os.fcntlInt(input.fileDescriptor, OsConstants.F_GETFL, 0)
+        val access = input.statusFlags()
         if (access and OsConstants.O_ACCMODE != OsConstants.O_RDONLY || input.statSize != expected)
             throw IOException("Unexpected merge input descriptor")
         if (!dest.createNewFile()) throw IOException("Merge scratch already exists")

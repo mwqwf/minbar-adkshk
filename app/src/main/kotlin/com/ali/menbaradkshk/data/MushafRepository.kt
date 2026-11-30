@@ -47,6 +47,7 @@ class MushafRepository private constructor(context: Context) {
         /// مستطيلات الآيات عن مواضعها.
         val pageWidth: Float,
         val pageHeight: Float,
+        val textRanges: List<IntRange> = emptyList(),
     ) {
         val isFlat: Boolean get() = numbering == "flat"
 
@@ -58,7 +59,12 @@ class MushafRepository private constructor(context: Context) {
         cache[riwayaId]?.let { return it }
         return loadLock.withLock {
             cache[riwayaId] ?: withContext(Dispatchers.IO) {
-                parse(readAsset(assetFor(riwayaId)))
+                val ranges = JSONObject(readAsset("quran/page_text_ranges.jz")).getJSONArray(riwayaId)
+                require(ranges.length() == PAGE_COUNT)
+                parse(readAsset(assetFor(riwayaId))).copy(textRanges = List(ranges.length()) { i ->
+                    val pair = ranges.getJSONArray(i)
+                    pair.getInt(0)..pair.getInt(1)
+                })
             }.also { cache[riwayaId] = it }
         }
     }

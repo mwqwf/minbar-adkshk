@@ -784,7 +784,20 @@ class LocalStore private constructor(context: Context) {
     // ---- 🕌 تفضيلات المصحف ----
 
     /// الرواية المختارة — حفص افتراضاً (الرواية الرئيسيّة).
+    fun volumeKeyPaging() = bool("reader_volume_pages", false)
+    fun setVolumeKeyPaging(on: Boolean) = write { putBoolean("reader_volume_pages", on) }
+    fun readerFrame() = string("reader_frame")
+    fun setReaderFrame(value: String) = write { putString("reader_frame", value) }
+    fun readerWarmth() = long("reader_warmth").toInt().coerceIn(0, 30)
+    fun setReaderWarmth(value: Int) = write { putLong("reader_warmth", value.coerceIn(0, 30).toLong()) }
+    fun readerBrightness() = long("reader_brightness").toInt().coerceIn(0, 100)
+    fun setReaderBrightness(value: Int) = write { putLong("reader_brightness", value.coerceIn(0, 100).toLong()) }
+
+    fun readerTheme(night: Boolean) = string("reader_theme_$night")
+    fun setReaderTheme(night: Boolean, id: String) = write { putString("reader_theme_$night", id) }
+
     fun quranRiwaya(): String = string(KEY_QURAN_RIWAYA, QuranRepository.DEFAULT_RIWAYA)
+        .takeIf { it in QuranRepository.SUPPORTED_RIWAYAT } ?: QuranRepository.DEFAULT_RIWAYA
     fun setQuranRiwaya(value: String) = write { putString(KEY_QURAN_RIWAYA, value) }
 
     /// القارئ المختار لكل رواية على حدة (لكل رواية قرّاؤها).
@@ -1144,7 +1157,7 @@ class LocalStore private constructor(context: Context) {
     }
 
     /// يُنادى قبل أي قراءة/كتابة لعدّادات اليوم: إن تغيّر اليوم مُسحت.
-    private fun ensureAdhkarDay() {
+    internal fun ensureAdhkarDay() {
         val today = adhkarDayKey()
         if (string("adhkar_day", "") == today) return
         write {
@@ -1273,7 +1286,12 @@ class LocalStore private constructor(context: Context) {
     /// بنقرة، وتغيير الوقت كذلك — والقيمة المخزَّنة تَغلِب الافتراض دائماً.
     fun adhkarReminder(kind: String): Boolean = bool("adhkar_rem_$kind", default = true)
     fun setAdhkarReminder(kind: String, value: Boolean) =
-        write { putBoolean("adhkar_rem_$kind", value) }
+        write {
+            putBoolean("adhkar_rem_$kind", value)
+            if (kind == "tasbih" && value && !adhkarReminder(kind)) {
+                putLong("adhkar_tasbih_anchor", System.currentTimeMillis())
+            }
+        }
 
     fun adhkarReminderHour(kind: String, default: Int): Int =
         long("adhkar_rem_h_$kind", default.toLong()).toInt()
@@ -1285,6 +1303,27 @@ class LocalStore private constructor(context: Context) {
         putLong("adhkar_rem_h_$kind", hour.toLong())
         putLong("adhkar_rem_m_$kind", minute.toLong())
     }
+
+    internal fun tasbihReminder() = TasbihReminder(
+        repeating = bool("adhkar_tasbih_repeating"),
+        everyHours = long("adhkar_tasbih_interval", 3).toInt().coerceIn(1, 12),
+        quietStart = long("adhkar_tasbih_quiet_start", 22 * 60L).toInt().coerceIn(0, 1439),
+        quietEnd = long("adhkar_tasbih_quiet_end", 6 * 60L).toInt().coerceIn(0, 1439),
+    )
+
+    internal fun setTasbihReminder(settings: TasbihReminder) {
+        val wasRepeating = tasbihReminder().repeating
+        write {
+            putBoolean("adhkar_tasbih_repeating", settings.repeating)
+            putLong("adhkar_tasbih_interval", settings.everyHours.toLong())
+            putLong("adhkar_tasbih_quiet_start", settings.quietStart.toLong())
+            putLong("adhkar_tasbih_quiet_end", settings.quietEnd.toLong())
+            if (settings.repeating && !wasRepeating) putLong("adhkar_tasbih_anchor", System.currentTimeMillis())
+        }
+    }
+
+    internal fun tasbihReminderAnchor() = long("adhkar_tasbih_anchor")
+    internal fun markTasbihReminder(now: Long) = write { putLong("adhkar_tasbih_anchor", now) }
 
     // ---- أوّل تشغيل (سؤالان ثم لا شيء بعدهما أبداً) ----
     /// هل انتهى المستخدم من شاشتَي أوّل تشغيل؟ تُكتب حتى لو تخطّاهما: الغرض
@@ -1862,6 +1901,11 @@ class LocalStore private constructor(context: Context) {
             "adhkar_day",
             "adhkar_streak",
             "adhkar_streak_day",
+            "adhkar_favorites",
+            "tasbih_count",
+            "tasbih_day",
+            "tasbih_today",
+            "tasbih_total",
         )
 
         @Volatile

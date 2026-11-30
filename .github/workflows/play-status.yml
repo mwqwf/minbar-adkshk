@@ -12,28 +12,16 @@ on:
   schedule:
     # 03:17 بتوقيت UTC يومياً — دقيقةٌ شاذّة عمداً: ذروة الساعة مزدحمة عند GitHub.
     - cron: "17 3 * * *"
+concurrency:
+  group: minbar-play-publish
+  queue: max
 permissions:
   contents: read
-  actions: read   # للحارس أدناه وحدَه: يقرأ هل يجري نشرٌ الآن. لا كتابة.
 jobs:
   status:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: ⛔ حارس التصادم — لا قراءةَ والنشر جارٍ (التحرير الثاني يُبطل الأوّل)
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          busy=$(curl -sS -H "Authorization: Bearer $GH_TOKEN" \
-            -H "Accept: application/vnd.github+json" \
-            "${{ github.api_url }}/repos/${{ github.repository }}/actions/workflows/bundle-with-assets.yml/runs?per_page=20" \
-            | python3 -c 'import json,sys; d=json.load(sys.stdin); print(sum(1 for r in d.get("workflow_runs",[]) if r.get("status") in ("queued","in_progress","waiting","requested")))')
-          if [ "$busy" != "0" ]; then
-            echo "⏸️ سير نشرٍ يجري الآن ($busy تشغيلة) — أُلغي القراءة صوناً للتحرير الجاري."
-            exit 1
-          fi
-          echo "✅ لا نشرَ جارياً — القراءة آمنة."
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
@@ -44,9 +32,10 @@ jobs:
           SA: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
         run: |
           [ -n "$SA" ] || { echo "⛔ PLAY_SERVICE_ACCOUNT_JSON غير مضبوط"; exit 1; }
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/sa.json"' EXIT
           printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
           for p in com.ali.menbaradkshk com.ali.ishaqiyin_admin; do
             echo "== $p"
-            python tools/play_publish.py --package "$p" --list --sa "$RUNNER_TEMP/sa.json" || true
+            python tools/play_publish.py --package "$p" --list --countries --sa "$RUNNER_TEMP/sa.json"
           done
-          rm -f "$RUNNER_TEMP/sa.json"

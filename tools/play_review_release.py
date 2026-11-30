@@ -1,0 +1,148 @@
+"""رفع النسخة الموقعة للاختبار الداخلي أو ترقية الحزمة المختبرة نفسها بعد المراجعة."""
+
+import argparse
+import hashlib
+import json
+import re
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+from play_publish import API, access_token
+
+PACKAGE = "com.ali.menbaradkshk"
+
+
+def validated_digest(value):
+    if not re.fullmatch(r"[a-fA-F0-9]{64}", value or ""):
+        raise ValueError("أدخل بصمة SHA-256 الكاملة للحزمة المختبرة")
+    return value.lower()
+
+
+def current_single_release(track):
+    releases = track.get("releases", [])
+    if not releases:
+        return None
+    if len(releases) != 1 or releases[0].get("status") != "completed" or len(releases[0].get("versionCodes", [])) != 1:
+        raise ValueError("يحتوي المسار على إصدار مرحلي أو إصدارات متعددة؛ يلزم التحقق منها قبل استبدالها")
+    release = releases[0]
+    if release.get("countryTargeting") or release.get("userFraction") or release.get("inAppUpdatePriority", 0):
+        raise ValueError("للمسار استهداف جغرافي أو مرحلي أو أولوية تحديث خاصة؛ يلزم مراجعتها قبل التغيير")
+    return release
+
+
+def candidate_operation(action, code, digest, bundles, tracks):
+    existing = [b for b in bundles if str(b["versionCode"]) == str(code)]
+    matched = len(existing) == 1 and validated_digest(existing[0].get("sha256")) == digest
+    if existing and not matched:
+        raise ValueError("رقم البناء مسجّل ببصمة مختلفة؛ لم تُعدّ أي حزمة أو مسار")
+    source = current_single_release(tracks["internal"])
+    internal_match = source and source["versionCodes"] == [str(code)]
+    target = tracks["internal" if action == "stage" else "production"]
+    previous = current_single_release(target)
+    if previous and int(previous["versionCodes"][0]) > code:
+        raise ValueError("الإصدار الموجود على المسار أحدث من المرشح")
+    if action == "stage":
+        if any(int(number) > code for release in tracks["production"].get("releases", []) for number in release.get("versionCodes", [])):
+            raise ValueError("يوجد إصدار إنتاجي أحدث من المرشح")
+        if internal_match:
+            if not matched:
+                raise ValueError("تعذرت مطابقة بصمة الحزمة الداخلية")
+            return "unchanged"
+        if existing:
+            raise ValueError("سُجّل رقم البناء من قبل خارج النسخة الداخلية المتوقعة")
+        if any(str(code) in rel.get("versionCodes", []) for track in tracks.values() for rel in track.get("releases", [])):
+            raise ValueError("الرقم موجود على مسار ولم يمكن إثبات هوية الحزمة")
+        return "upload"
+    if not matched or not internal_match:
+        raise ValueError("لم يثبت وجود الحزمة المختبرة بالبصمة نفسها على المسار الداخلي")
+    if previous and previous["versionCodes"] == [str(code)]:
+        return "unchanged"
+    return "promote"
+
+
+class PlayEdit:
+    def __init__(self, token):
+        self.token = token
+        self.base = f"{API}/{PACKAGE}/edits"
+        self.url = None
+        self.committed = False
+
+    def request(self, method, url, body=None, headers=None):
+        req = urllib.request.Request(url, data=body, method=method, headers={
+            "Authorization": "Bearer " + self.token,
+            "Content-Type": "application/json", **(headers or {}),
+        })
+        with urllib.request.urlopen(req, timeout=1200) as res:
+            raw = res.read()
+        return json.loads(raw) if raw else {}
+
+    def __enter__(self):
+        edit = self.request("POST", self.base, b"{}")
+        self.url = f"{self.base}/{edit['id']}"
+        return self
+
+    def __exit__(self, typ, value, traceback):
+        if not self.committed:
+            try:
+                self.request("DELETE", self.url)
+            except urllib.error.HTTPError as error:
+                if error.code != 404:
+                    raise
+
+    def commit(self):
+        self.request("POST", self.url + ":commit", b"")
+        self.committed = True
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=["stage", "promote"])
+    parser.add_argument("--version", required=True, type=int)
+    parser.add_argument("--sa", required=True)
+    parser.add_argument("--aab", type=Path)
+    parser.add_argument("--sha256")
+    args = parser.parse_args()
+    if args.version != 42:
+        parser.error("تخص إجراءات المراجعة هذه الإصدار 42")
+    if args.action == "stage":
+        if not args.aab or args.sha256:
+            parser.error("يحتاج الاختبار الداخلي ملف حزمة واحداً")
+        with args.aab.open("rb") as stream:
+            digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    else:
+        if args.aab:
+            parser.error("ترقية نسخة داخلية لا تقبل إعادة رفع ملف")
+        digest = validated_digest(args.sha256)
+    code = str(args.version)
+    with PlayEdit(access_token(args.sa)) as edit:
+        bundles = edit.request("GET", edit.url + "/bundles").get("bundles", [])
+        tracks = {t["track"]: t for t in edit.request("GET", edit.url + "/tracks").get("tracks", [])}
+        if not {"internal", "production"} <= tracks.keys():
+            raise ValueError("لم تعد Google المسارين الداخلي والإنتاجي")
+        operation = candidate_operation(args.action, args.version, digest, bundles, tracks)
+        if operation == "unchanged":
+            print(f"المسار يحمل الحزمة نفسها بالفعل. {PACKAGE} {code} SHA-256={digest}")
+            return
+        if operation == "upload":
+            endpoint = edit.url.replace("/androidpublisher/v3/", "/upload/androidpublisher/v3/") + "/bundles?uploadType=media"
+            with args.aab.open("rb") as stream:
+                received = edit.request("POST", endpoint, stream, {
+                    "Content-Type": "application/octet-stream", "Content-Length": str(args.aab.stat().st_size),
+                })
+            if str(received.get("versionCode")) != code or validated_digest(received.get("sha256")) != digest:
+                raise ValueError("لم تطابق استجابة Google رقم البناء وبصمته")
+            target = "internal"
+            release = {"name": code, "versionCodes": [code], "status": "completed"}
+        else:
+            target = "production"
+            internal = current_single_release(tracks["internal"])
+            release = {key: internal[key] for key in ("name", "releaseNotes", "versionCodes", "status") if key in internal}
+        body = json.dumps({"track": target, "releases": [release]}).encode()
+        edit.request("PUT", f"{edit.url}/tracks/{target}", body)
+        edit.commit()
+        print(f"تأكد حفظ المسار {target}. {PACKAGE} {code} SHA-256={digest}")
+
+
+if __name__ == "__main__":
+    main()

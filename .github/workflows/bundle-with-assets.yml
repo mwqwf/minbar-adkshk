@@ -234,9 +234,11 @@ jobs:
               and .head_repository.full_name == $repo
               and (.path | split("@")[0]) == ".github/workflows/bundle-with-assets.yml")
             | .head_sha' <<< "$run")
-          source_tree=$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$source" --jq .tree.sha)
-          [[ "$source_tree" == "$(git rev-parse HEAD^{tree})" ]] || {
-            echo "شجرة ملفات الحزمة تختلف عن الإصدار الحالي؛ أعد بناء verify"; exit 1;
+          [[ "$source" =~ ^[0-9a-f]{40}$ ]]
+          git fetch --quiet --no-tags --depth=1 origin "$source"
+          # يتجدد هذا الفهرس تلقائيًا في main بعد دمج ملفات الإصدار.
+          git diff --quiet "$source" HEAD -- . ':(exclude)docs/PROJECT_INDEX.md' || {
+            echo "تختلف ملفات المصدر عن الإصدار الحالي؛ أعد بناء verify"; exit 1;
           }
       - uses: actions/download-artifact@v4
         with:

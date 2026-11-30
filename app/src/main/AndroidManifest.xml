@@ -120,9 +120,11 @@
             android:taskAffinity=""
             android:theme="@android:style/Theme.NoDisplay" />
 
-        <!-- Explicitly labelled moderator share for a single audio file; never a public contribution. -->
+        <!-- Explicitly labelled moderator share for a single audio file; never a public contribution.
+             معطّل افتراضياً: لا يظهر في قائمة المشاركة لعامة المستمعين، ويُفعَّل بعد التحقق من جلسة المشرف. -->
         <activity
             android:name=".ui.adminbridge.share.ModeratorAudioShareActivity"
+            android:enabled="false"
             android:exported="true"
             android:excludeFromRecents="true"
             android:noHistory="true"

@@ -108,10 +108,7 @@ class QuranDownloadWorker(
 
     private fun build(text: String, ongoing: Boolean): Notification =
         NotificationCompat.Builder(applicationContext, NotificationChannels.DOWNLOADS)
-            .setSmallIcon(
-                if (ongoing) android.R.drawable.stat_sys_download
-                else android.R.drawable.stat_sys_download_done,
-            )
+            .setSmallIcon(com.ali.menbaradkshk.R.drawable.ic_stat_minbar)
             .setContentTitle("تنزيل المصحف")
             .setContentText(text)
             .setOngoing(ongoing)

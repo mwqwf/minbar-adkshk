@@ -16,11 +16,17 @@ import com.ali.ishaqiyin_admin.ui.AdminApp
 import java.security.MessageDigest
 
 internal fun enableModeratorSharing(context: android.content.Context, enabled: Boolean) {
-    val component = android.content.ComponentName(context, com.ali.ishaqiyin_admin.ModeratorShareActivity::class.java)
     val state = if (enabled) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
         else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-    if (context.packageManager.getComponentEnabledSetting(component) != state) {
-        context.packageManager.setComponentEnabledSetting(component, state, android.content.pm.PackageManager.DONT_KILL_APP)
+    // Both moderator share targets stay hidden from listeners until a verified moderator session exists.
+    listOf(
+        com.ali.ishaqiyin_admin.ModeratorShareActivity::class.java,
+        com.ali.menbaradkshk.ui.adminbridge.share.ModeratorAudioShareActivity::class.java,
+    ).forEach { target ->
+        val component = android.content.ComponentName(context, target)
+        if (context.packageManager.getComponentEnabledSetting(component) != state) {
+            context.packageManager.setComponentEnabledSetting(component, state, android.content.pm.PackageManager.DONT_KILL_APP)
+        }
     }
 }
 

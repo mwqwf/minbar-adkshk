@@ -78,7 +78,29 @@ class AdminGoogleAuthTest {
             messageForAdminGoogleResult(AdminGoogleResult.TokenRejected),
         )
         assertTrue(messageForAdminGoogleResult(AdminGoogleResult.Misconfigured)!!.contains("SHA-1"))
-        assertEquals("أُلغي تسجيل الدخول.", messageForAdminGoogleResult(AdminGoogleResult.Cancelled))
+        val cancelled = messageForAdminGoogleResult(AdminGoogleResult.Cancelled)!!
+        assertTrue(cancelled.contains("أُلغي اختيار الحساب"))
+        assertTrue(cancelled.contains("لم يُرفض الحساب"))
+        val network = messageForAdminGoogleResult(AdminGoogleResult.Retry)!!
+        assertTrue(network.contains("الشبكة"))
+        assertTrue(network.contains("ليس رفضاً"))
+        assertEquals(
+            "الرمز غير صالح أو انتهت صلاحيته.",
+            messageForAdminSignInHttpFailure(401),
+        )
+        assertEquals(network, messageForAdminSignInHttpFailure(503))
+    }
+
+    @Test fun signInRetriesNetworkButNotRejection() {
+        assertEquals(400L, adminSignInBackoffMs(0))
+        assertEquals(800L, adminSignInBackoffMs(1))
+        assertEquals(1600L, adminSignInBackoffMs(2))
+        assertTrue(shouldRetryAdminSignIn(java.io.IOException("timeout")))
+        assertTrue(shouldRetryAdminSignIn(AdminBridgeFailure(503)))
+        assertTrue(shouldRetryAdminSignIn(AdminBridgeFailure(429)))
+        assertTrue(!shouldRetryAdminSignIn(AdminBridgeFailure(401, "invalid_identity")))
+        assertTrue(!shouldRetryAdminSignIn(AdminBridgeFailure(403, "not_authorized")))
+        assertTrue(!shouldRetryAdminSignIn(kotlinx.coroutines.CancellationException()))
     }
 
     @Test fun emailIsReadFromTheTokenPayloadOnly() {

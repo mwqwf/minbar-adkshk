@@ -310,13 +310,9 @@ internal fun AdminEntryScreen(
                             } catch (cancel: CancellationException) {
                                 throw cancel
                             } catch (error: AdminBridgeFailure) {
-                                message = when (error.statusCode) {
-                                    400, 401, 403 -> "الرمز غير صالح أو انتهت صلاحيته."
-                                    429 -> "محاولات كثيرة. انتظر قليلًا ثم أعد المحاولة."
-                                    else -> "تعذّر الدخول. أعد المحاولة أو اطلب رمزًا جديدًا."
-                                }
+                                message = messageForAdminSignInHttpFailure(error.statusCode)
                             } catch (_: Exception) {
-                                message = "تعذّر حفظ الدخول أو الاتصال. أعد المحاولة."
+                                message = messageForAdminGoogleResult(AdminGoogleResult.Retry)
                             } finally {
                                 busy = false
                             }

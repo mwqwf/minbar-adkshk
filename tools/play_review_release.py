@@ -21,8 +21,14 @@ def validated_digest(value):
     return value.lower()
 
 
+def empty_draft(release):
+    """مسودّة فارغة تنشئها Play Console: لا أرقام بناء ولا ملاحظات ولا استهداف — لا تحمل شيئاً يضيع."""
+    return release.get("status") == "draft" and not any(
+        release.get(k) for k in ("versionCodes", "releaseNotes", "userFraction", "countryTargeting", "inAppUpdatePriority"))
+
+
 def current_single_release(track):
-    releases = track.get("releases", [])
+    releases = [r for r in track.get("releases", []) if not empty_draft(r)]
     if not releases:
         return None
     if len(releases) != 1 or releases[0].get("status") != "completed" or len(releases[0].get("versionCodes", [])) != 1:

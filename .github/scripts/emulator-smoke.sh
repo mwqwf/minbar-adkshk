@@ -35,7 +35,8 @@ esac
 
 adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 
-# إيقاف النشاط السابق كي تبدأ كل فئة من نشاط جديد يراه ComposeTestRule.
+# إيقاف النشاط الذي أقلعه فحص الإقلاع، كي تبدأ كل فئة اختبار من نشاط جديد
+# يراه ComposeTestRule. بلا ذلك يفشل الرجوع أحياناً بـ«لا تراتب تركيب».
 instrument() {
   local class="$1" expected="$2"
   adb shell am force-stop "$PKG" || true

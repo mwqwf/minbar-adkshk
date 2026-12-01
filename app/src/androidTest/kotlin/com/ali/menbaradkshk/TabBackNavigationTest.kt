@@ -9,6 +9,8 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodes
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -42,16 +44,19 @@ class TabBackNavigationTest {
         return ActivityScenario.launch<MainActivity>(start)
     }
 
+    private fun hasText(label: String): Boolean = runCatching {
+        compose.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty()
+    }.getOrDefault(false)
+
     private fun dismissOptionalUpdate() {
-        if (compose.onAllNodesWithText("لاحقاً").fetchSemanticsNodes().isNotEmpty()) {
+        if (hasText("لاحقاً")) {
             compose.onNodeWithText("لاحقاً").performClick()
+            compose.waitForIdle()
         }
     }
 
     private fun waitForTabs() {
-        compose.waitUntil(15_000) {
-            compose.onAllNodesWithText("المكتبة").fetchSemanticsNodes().isNotEmpty()
-        }
+        compose.waitUntil(15_000) { hasText("المكتبة") }
         dismissOptionalUpdate()
     }
 
@@ -62,6 +67,11 @@ class TabBackNavigationTest {
     }
 
     private fun clickTab(label: String) {
+        compose.waitUntil(10_000) {
+            runCatching {
+                compose.onAllNodes(tab and hasText(label)).fetchSemanticsNodes().isNotEmpty()
+            }.getOrDefault(false)
+        }
         compose.onNode(tab and hasText(label)).performClick()
         compose.waitForIdle()
     }
@@ -115,6 +125,11 @@ class TabBackNavigationTest {
         launch().use { scenario ->
             waitForTabs()
             clickTab("المكتبة")
+            compose.waitUntil(10_000) {
+                runCatching {
+                    compose.onAllNodesWithContentDescription("الإعدادات").fetchSemanticsNodes().isNotEmpty()
+                }.getOrDefault(false)
+            }
             compose.onNodeWithContentDescription("الإعدادات").performClick()
             compose.waitForIdle()
             pressBack(scenario)
@@ -145,9 +160,7 @@ class TabBackNavigationTest {
             data = Uri.parse("minbar://adhkar")
         }
         ActivityScenario.launch<MainActivity>(intent).use { scenario ->
-            compose.waitUntil(15_000) {
-                compose.onAllNodesWithText("الأذكار").fetchSemanticsNodes().isNotEmpty()
-            }
+            compose.waitUntil(15_000) { hasText("الأذكار") }
             dismissOptionalUpdate()
             pressBack(scenario)
             compose.onNode(tab and hasText("الرئيسية")).assertIsSelected()
@@ -160,8 +173,7 @@ class TabBackNavigationTest {
             waitForTabs()
             clickTab("المكتبة")
             compose.waitUntil(20_000) {
-                compose.onAllNodesWithText("لا توجد أقسام.").fetchSemanticsNodes().isNotEmpty() ||
-                    compose.onAllNodesWithText("المكتبة").fetchSemanticsNodes().size >= 1
+                hasText("لا توجد أقسام.") || hasText("المكتبة")
             }
             val categoryNodes = compose.onAllNodesWithText("لا توجد أقسام.").fetchSemanticsNodes()
             if (categoryNodes.isNotEmpty()) {

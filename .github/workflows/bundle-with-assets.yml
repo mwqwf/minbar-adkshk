@@ -25,7 +25,7 @@ on:
         description: "سقف حزمة core بالميغابايت (≤ 500)"
         default: "480"
       track:
-        description: "verify للبناء والتوقيع فقط، internal للاختبار، production للشحن"
+        description: "verify للبناء والتوقيع فقط، internal للاختبار الداخلي، alpha للاختبار المغلق، production للشحن"
         default: "production"
       verified_run_id:
         description: "رقم تشغيل verify الناجح الذي أنتج الحزمة، مطلوب عند بدء الاختبار الداخلي للإصدار 42"
@@ -109,7 +109,7 @@ jobs:
               push/*)
                 [[ "$GITHUB_REF" == refs/heads/main ]]
                 mode=verify ;;
-              workflow_dispatch/internal)
+              workflow_dispatch/internal|workflow_dispatch/alpha)
                 [[ "$VERIFY_RUN" =~ ^[0-9]+$ && "$TESTED_SHA256" =~ ^[A-Fa-f0-9]{64}$ ]] || {
                   echo "يتطلب الاختبار رقم تشغيل البناء الموقّع وبصمة الحزمة"; exit 1;
                 }
@@ -259,14 +259,16 @@ jobs:
           path: ${{ runner.temp }}/verified-bundle
           github-token: ${{ github.token }}
           run-id: ${{ inputs.verified_run_id }}
-      - name: رفع الحزمة الموقعة إلى الاختبار الداخلي
+      - name: رفع الحزمة الموقعة إلى مسار الاختبار (internal أو alpha)
         env:
           SA: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           CODE: ${{ needs.gate.outputs.code }}
           VERIFIED_SHA256: ${{ inputs.tested_sha256 }}
+          STAGE_TRACK: ${{ inputs.track }}
         run: |
           set -euo pipefail
           : "${SA:?حساب Play غير متاح}"
+          [[ "$STAGE_TRACK" == internal || "$STAGE_TRACK" == alpha ]]
           bundles=("$RUNNER_TEMP"/verified-bundle/*.aab)
           [[ ${#bundles[@]} == 1 && -f "${bundles[0]}" ]]
           digest=$(sha256sum "${bundles[0]}" | cut -d' ' -f1)
@@ -276,7 +278,7 @@ jobs:
           cred=$(mktemp "$RUNNER_TEMP/minbar-play.XXXXXX")
           trap 'rm -f "$cred"' EXIT
           printf '%s' "$SA" > "$cred"
-          python3 tools/play_review_release.py stage --version "$CODE" --aab "${bundles[0]}" --sa "$cred"
+          python3 tools/play_review_release.py stage --version "$CODE" --aab "${bundles[0]}" --sa "$cred" --track "$STAGE_TRACK"
 
   promote-reviewed:
     needs: gate

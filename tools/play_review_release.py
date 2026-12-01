@@ -1,4 +1,4 @@
-"""رفع النسخة الموقعة للاختبار الداخلي أو ترقية الحزمة المختبرة نفسها بعد المراجعة."""
+"""رفع النسخة الموقعة للاختبار الداخلي أو المغلق (alpha) أو ترقية الحزمة المختبرة نفسها بعد المراجعة."""
 
 import argparse
 import hashlib
@@ -11,6 +11,8 @@ from pathlib import Path
 from play_publish import API, access_token
 
 PACKAGE = "com.ali.menbaradkshk"
+# مسارات الاختبار المسموح الرفع إليها؛ الإنتاج لا يُبلغ إلا بالترقية من الداخلي.
+STAGE_TRACKS = ("internal", "alpha")
 
 
 def validated_digest(value):
@@ -31,25 +33,32 @@ def current_single_release(track):
     return release
 
 
-def candidate_operation(action, code, digest, bundles, tracks):
+def candidate_operation(action, code, digest, bundles, tracks, stage_track="internal"):
+    if stage_track not in STAGE_TRACKS:
+        raise ValueError("مسار اختبار غير مسموح")
     existing = [b for b in bundles if str(b["versionCode"]) == str(code)]
     matched = len(existing) == 1 and validated_digest(existing[0].get("sha256")) == digest
     if existing and not matched:
         raise ValueError("رقم البناء مسجّل ببصمة مختلفة؛ لم تُعدّ أي حزمة أو مسار")
     source = current_single_release(tracks["internal"])
     internal_match = source and source["versionCodes"] == [str(code)]
-    target = tracks["internal" if action == "stage" else "production"]
+    if action == "stage" and stage_track not in tracks:
+        raise ValueError("لم تعد Google مسار الاختبار المطلوب")
+    target = tracks[stage_track if action == "stage" else "production"]
     previous = current_single_release(target)
     if previous and int(previous["versionCodes"][0]) > code:
         raise ValueError("الإصدار الموجود على المسار أحدث من المرشح")
     if action == "stage":
         if any(int(number) > code for release in tracks["production"].get("releases", []) for number in release.get("versionCodes", [])):
             raise ValueError("يوجد إصدار إنتاجي أحدث من المرشح")
-        if internal_match:
+        if previous and previous["versionCodes"] == [str(code)]:
             if not matched:
-                raise ValueError("تعذرت مطابقة بصمة الحزمة الداخلية")
+                raise ValueError("تعذرت مطابقة بصمة الحزمة على مسار الاختبار")
             return "unchanged"
         if existing:
+            # الحزمة نفسها (بالبصمة) على الداخلي تُسند إلى المغلق بلا إعادة رفع.
+            if stage_track != "internal" and internal_match and matched:
+                return "assign"
             raise ValueError("سُجّل رقم البناء من قبل خارج النسخة الداخلية المتوقعة")
         if any(str(code) in rel.get("versionCodes", []) for track in tracks.values() for rel in track.get("releases", [])):
             raise ValueError("الرقم موجود على مسار ولم يمكن إثبات هوية الحزمة")
@@ -102,9 +111,12 @@ def main():
     parser.add_argument("--sa", required=True)
     parser.add_argument("--aab", type=Path)
     parser.add_argument("--sha256")
+    parser.add_argument("--track", default="internal", choices=STAGE_TRACKS)
     args = parser.parse_args()
     if args.version != 42:
         parser.error("تخص إجراءات المراجعة هذه الإصدار 42")
+    if args.action != "stage" and args.track != "internal":
+        parser.error("الترقية إلى الإنتاج وحدها؛ لا تقبل مسار اختبار")
     if args.action == "stage":
         if not args.aab or args.sha256:
             parser.error("يحتاج الاختبار الداخلي ملف حزمة واحداً")
@@ -120,7 +132,7 @@ def main():
         tracks = {t["track"]: t for t in edit.request("GET", edit.url + "/tracks").get("tracks", [])}
         if not {"internal", "production"} <= tracks.keys():
             raise ValueError("لم تعد Google المسارين الداخلي والإنتاجي")
-        operation = candidate_operation(args.action, args.version, digest, bundles, tracks)
+        operation = candidate_operation(args.action, args.version, digest, bundles, tracks, args.track)
         if operation == "unchanged":
             print(f"المسار يحمل الحزمة نفسها بالفعل. {PACKAGE} {code} SHA-256={digest}")
             return
@@ -132,7 +144,10 @@ def main():
                 })
             if str(received.get("versionCode")) != code or validated_digest(received.get("sha256")) != digest:
                 raise ValueError("لم تطابق استجابة Google رقم البناء وبصمته")
-            target = "internal"
+            target = args.track
+            release = {"name": code, "versionCodes": [code], "status": "completed"}
+        elif operation == "assign":
+            target = args.track
             release = {"name": code, "versionCodes": [code], "status": "completed"}
         else:
             target = "production"
@@ -140,6 +155,12 @@ def main():
             release = {key: internal[key] for key in ("name", "releaseNotes", "versionCodes", "status") if key in internal}
         body = json.dumps({"track": target, "releases": [release]}).encode()
         edit.request("PUT", f"{edit.url}/tracks/{target}", body)
+        if target != "production":
+            try:
+                groups = edit.request("GET", f"{edit.url}/testers/{target}").get("googleGroups", [])
+                print(f"مجموعات المختبرين على {target}: {len(groups)}" + (" — " + ", ".join(groups) if groups else ""))
+            except urllib.error.HTTPError as error:
+                print(f"تعذرت قراءة مختبري {target}: HTTP {error.code}")
         edit.commit()
         print(f"تأكد حفظ المسار {target}. {PACKAGE} {code} SHA-256={digest}")
 

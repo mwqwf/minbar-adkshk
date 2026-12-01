@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -45,6 +46,11 @@ class TabBackNavigationTest {
 
     private fun appearsWithText(label: String): Boolean = runCatching {
         compose.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty()
+    }.getOrDefault(false)
+
+    // محتوى الدرج يبقى في شجرة الدلالات بعد الإغلاق، فلا يكفي وجود النص.
+    private fun displayedWithText(label: String): Boolean = runCatching {
+        compose.onNodeWithText(label).isDisplayed()
     }.getOrDefault(false)
 
     private fun dismissOptionalUpdate() {
@@ -136,10 +142,11 @@ class TabBackNavigationTest {
             waitForSettingsIcon()
             compose.onNodeWithContentDescription("الإعدادات").performClick()
             compose.waitForIdle()
-            // عنوان بند ظاهر أعلى الدرج (لا يكفي «الإعدادات» فهي وصف الزر أيضاً).
-            compose.waitUntil(10_000) { appearsWithText("المظهر وحجم النص والحركة") }
+            // عنوان بند أعلى الدرج. المحتوى يبقى في الشجرة بعد الإغلاق،
+            // فنعتمد الظهور الفعلي لا مجرّد الوجود.
+            compose.waitUntil(10_000) { displayedWithText("المظهر وحجم النص والحركة") }
             pressBack(scenario)
-            compose.waitUntil(10_000) { !appearsWithText("المظهر وحجم النص والحركة") }
+            compose.waitUntil(10_000) { !displayedWithText("المظهر وحجم النص والحركة") }
             compose.onNode(tab and hasText("المكتبة")).assertIsSelected()
             assertEquals(Lifecycle.State.RESUMED, scenario.state)
         }

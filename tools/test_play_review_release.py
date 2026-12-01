@@ -99,7 +99,7 @@ class ReviewCommandTest(unittest.TestCase):
         self.bundle_path = Path(temporary.name) / "fixture.aab"
         self.bundle_path.write_bytes(AAB)
 
-    def invoke(self, action, bundles, state, outcomes):
+    def invoke(self, action, bundles, state, outcomes, extra=()):
         reads = [("POST", BASE, {"id": "test-edit"}), ("GET", EDIT + "/bundles", {"bundles": bundles}),
                  ("GET", EDIT + "/tracks", {"tracks": list(state.values())})]
         pending = iter(reads + outcomes)
@@ -117,7 +117,7 @@ class ReviewCommandTest(unittest.TestCase):
             return reply
 
         source = ["--aab", str(self.bundle_path)] if action == "stage" else ["--sha256", DIGEST]
-        args = ["play_review_release.py", action, "--version", str(CODE), "--sa", "fixture", *source]
+        args = ["play_review_release.py", action, "--version", str(CODE), "--sa", "fixture", *source, *extra]
         with mock.patch.object(sys, "argv", args), mock.patch.object(review, "access_token", return_value="fixture"), \
              mock.patch.object(review.PlayEdit, "request", side_effect=respond), contextlib.redirect_stdout(io.StringIO()):
             try:
@@ -129,7 +129,8 @@ class ReviewCommandTest(unittest.TestCase):
     def test_stage_uploads_once_and_retry_discards_read_only_edit(self):
         state = tracks(track("production", release(41)))
         update = self.invoke("stage", [], state, [
-            ("POST", UPLOAD, BUNDLE), ("PUT", EDIT + "/tracks/internal", {}), ("POST", EDIT + ":commit", {}),
+            ("POST", UPLOAD, BUNDLE), ("PUT", EDIT + "/tracks/internal", {}),
+            ("GET", EDIT + "/testers/internal", {}), ("POST", EDIT + ":commit", {}),
         ])
         self.assertEqual(update, track("internal", release(CODE, name=str(CODE))))
         state["internal"] = update
@@ -144,6 +145,43 @@ class ReviewCommandTest(unittest.TestCase):
         self.assertEqual(update, track("production", tested))
         state["production"] = update
         self.invoke("promote", [BUNDLE], state, [("DELETE", EDIT, {})])
+
+    def test_stage_to_closed_alpha_uploads_then_is_idempotent(self):
+        state = tracks(track("production", release(41)), track("alpha", release(9)))
+        update = self.invoke("stage", [], state, [
+            ("POST", UPLOAD, BUNDLE), ("PUT", EDIT + "/tracks/alpha", {}),
+            ("GET", EDIT + "/testers/alpha", {"googleGroups": ["testers@example.com"]}), ("POST", EDIT + ":commit", {}),
+        ], ["--track", "alpha"])
+        self.assertEqual(update, track("alpha", release(CODE, name=str(CODE))))
+        state["alpha"] = update
+        self.invoke("stage", [BUNDLE], state, [("DELETE", EDIT, {})], ["--track", "alpha"])
+
+    def test_stage_to_alpha_reuses_internal_bundle_without_upload(self):
+        state = tracks(track("internal", release(CODE)), track("production", release(41)), track("alpha", release(9)))
+        update = self.invoke("stage", [BUNDLE], state, [
+            ("PUT", EDIT + "/tracks/alpha", {}), ("GET", EDIT + "/testers/alpha", {}), ("POST", EDIT + ":commit", {}),
+        ], ["--track", "alpha"])
+        self.assertEqual(update, track("alpha", release(CODE, name=str(CODE))))
+
+    def test_track_option_never_reaches_production(self):
+        cases = [("stage", ["--aab", str(self.bundle_path), "--track", "production"]),
+                 ("stage", ["--aab", str(self.bundle_path), "--track", "beta"]),
+                 ("promote", ["--sha256", DIGEST, "--track", "alpha"])]
+        for action, extra in cases:
+            args = ["play_review_release.py", action, "--version", str(CODE), "--sa", "fixture", *extra]
+            with self.subTest(args=extra), mock.patch.object(sys, "argv", args), \
+                 mock.patch.object(review.PlayEdit, "request", side_effect=AssertionError("لا اتصال")), \
+                 contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                review.main()
+
+    def test_alpha_rejects_downgrade_missing_track_and_bundle_elsewhere(self):
+        with self.assertRaises(ValueError):
+            review.candidate_operation("stage", CODE, DIGEST, [], tracks(track("alpha", release(CODE + 1))), "alpha")
+        with self.assertRaises(ValueError):
+            review.candidate_operation("stage", CODE, DIGEST, [], tracks(), "alpha")
+        with self.assertRaises(ValueError):
+            review.candidate_operation("stage", CODE, DIGEST, [BUNDLE],
+                                       tracks(track("alpha", release(9)), track("beta", release(CODE))), "alpha")
 
     def test_wrong_upload_receipt_discards_edit(self):
         for bad in (dict(BUNDLE, versionCode=43), dict(BUNDLE, sha256="f" * 64)):

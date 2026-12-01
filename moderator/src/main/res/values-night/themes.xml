@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!--
       نظير السمة الفاتحة في الوضع الداكن.
 
@@ -16,6 +16,6 @@
     -->
     <style name="Theme.MinbarAdmin" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">#020E1D</item>
-        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">false</item>
     </style>
 </resources>

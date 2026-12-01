@@ -79,6 +79,7 @@ class PreviewPlayerState internal constructor(private val player: ExoPlayer) {
     var speed by mutableFloatStateOf(1f)
         private set
 
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     fun toggle(id: String, url: String) {
         if (url.isEmpty()) return
         errorId = ""

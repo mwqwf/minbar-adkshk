@@ -46,6 +46,9 @@ class QuranDownloadWorker(
     override suspend fun doWork(): Result {
         val type = inputData.getString(KEY_TYPE) ?: return Result.failure()
         val riwayaId = inputData.getString(KEY_RIWAYA).orEmpty()
+        // عملٌ مجدول قبل حصر الروايات (الدوري/شعبة/السوسي حُذفت): يُسقط بهدوء
+        // ولا يُنزّل شيئاً لرواية لم تعد في التطبيق.
+        if (riwayaId !in QuranRepository.SUPPORTED_RIWAYAT) return Result.success()
         return try {
             coroutineScope {
                 // إشعار تقدّم بسيط يقرأ آخر قيمة كل ثانية — لا مع كل صفحة/آية.

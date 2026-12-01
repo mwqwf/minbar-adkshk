@@ -146,6 +146,17 @@ class ReviewCommandTest(unittest.TestCase):
         state["production"] = update
         self.invoke("promote", [BUNDLE], state, [("DELETE", EDIT, {})])
 
+    def test_stage_attaches_arabic_release_notes(self):
+        notes = "عناوين الدروس تظهر كاملة في القوائم دون قطع."
+        state = tracks(track("production", release(41)))
+        update = self.invoke("stage", [], state, [
+            ("POST", UPLOAD, BUNDLE), ("PUT", EDIT + "/tracks/internal", {}),
+            ("GET", EDIT + "/testers/internal", {}), ("POST", EDIT + ":commit", {}),
+        ], ["--notes", notes])
+        self.assertEqual(update, track("internal", release(
+            CODE, name=str(CODE), releaseNotes=[{"language": "ar", "text": notes}],
+        )))
+
     def test_stage_to_closed_alpha_uploads_then_is_idempotent(self):
         state = tracks(track("production", release(41)), track("alpha", release(9)))
         update = self.invoke("stage", [], state, [

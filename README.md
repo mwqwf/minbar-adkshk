@@ -12,14 +12,14 @@
 - نجحت الاختبارات الستة، ومنها اختبار ترحيل بيانات Flutter القديمة.
 - نجح `lintDebug` دون أخطاء.
 - تحقق APK فعليًا باسم `منبر ادكصهك`، والحزمة الإنتاجية
-  `com.ali.menbaradkshk`، و`versionCode=49`.
+  `com.ali.menbaradkshk`، و`versionCode=50`.
 - نسخة التجربة الجاهزة: `minbar-adkshk-debug.apk`.
 
 ## ثوابت الترقية الآمنة
 
 - `applicationId`: `com.ali.menbaradkshk` — لم يتغير.
-- `versionCode`: `49` — أعلى من النسخة المثبتة من Google Play (`3`).
-- `versionName`: `2.10.7`.
+- `versionCode`: `50` — أعلى من النسخة المثبتة من Google Play (`3`).
+- `versionName`: `2.10.8`.
 - `minSdk`: 24، و`targetSdk`/`compileSdk`: 36.
 - مشروع Firebase ومجموعاته ودواله ومسارات Storage لم تتغير.
 - ملف Flutter القديم `FlutterSharedPreferences.xml` يُقرأ ويُنسخ مرة واحدة دون حذفه.

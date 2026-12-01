@@ -65,7 +65,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -97,7 +96,6 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ali.menbaradkshk.data.Category
 import com.ali.menbaradkshk.data.ContentState
@@ -563,27 +561,23 @@ private fun ResumeCard(vm: AppViewModel, item: ResumeItem) {
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text("أكمل الاستماع", style = MaterialTheme.typography.labelLarge, color = label)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        title,
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = ivory,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (lesson.speaker.isNotBlank()) {
-                        Text(
-                            lesson.speaker,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = muted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Text(where, style = MaterialTheme.typography.bodyMedium, color = ivory)
-                }
+            Text(
+                title,
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                color = ivory,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (lesson.speaker.isNotBlank()) {
+                Text(
+                    lesson.speaker,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = muted,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            Text(where, style = MaterialTheme.typography.bodyMedium, color = ivory)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 // البطاقة نفسها فعل واحد ومقروء؛ لا زران متداخلان يكرران الإجراء.
                 Box(Modifier.size(50.dp).background(gold, RoundedCornerShape(50)), contentAlignment = Alignment.Center) {
                     Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = ink, modifier = Modifier.size(27.dp))
@@ -813,7 +807,7 @@ private fun FeaturedCard(
     Box(
         modifier = Modifier
             .width(238.dp)
-            .height(136.dp)
+            .heightIn(min = 136.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(Brush.linearGradient(listOf(accent, Slate)))
             .clickable { vm.openPlayer(lesson, playlist) },
@@ -835,16 +829,14 @@ private fun FeaturedCard(
                 color = Color.White,
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth(),
             )
             if (lesson.speaker.isNotBlank()) {
                 Text(
                     lesson.speaker,
                     color = Color.White.copy(alpha = 0.85f),
                     style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
@@ -967,8 +959,7 @@ private fun InboxCard(
                 label,
                 style = MaterialTheme.typography.titleMedium,
                 textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
     }
@@ -1053,7 +1044,7 @@ private fun QuickChip(
 private fun DailyWardCard(vm: AppViewModel, ward: Lesson, feed: List<Lesson>) {
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(16.dp)
-    Row(
+    Column(
         modifier = Modifier.fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 5.dp)
             .clip(shape)
@@ -1061,26 +1052,29 @@ private fun DailyWardCard(vm: AppViewModel, ward: Lesson, feed: List<Lesson>) {
             .clickable(role = Role.Button) { vm.openPlayer(ward, listOf(ward) + feed) }
             .heightIn(min = 68.dp)
             .padding(horizontal = 13.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Box(
-            Modifier.size(36.dp).background(colors.secondaryContainer, RoundedCornerShape(50)),
-            contentAlignment = Alignment.Center,
+        Text("وِرد اليوم", color = colors.secondary, style = MaterialTheme.typography.labelLarge)
+        Text(
+            ward.displayTitle,
+            color = colors.onSurface,
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Icon(Icons.Filled.WbSunny, contentDescription = null, tint = colors.onSecondaryContainer, modifier = Modifier.size(22.dp))
+            Box(
+                Modifier.size(36.dp).background(colors.secondaryContainer, RoundedCornerShape(50)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Filled.WbSunny, contentDescription = null, tint = colors.onSecondaryContainer, modifier = Modifier.size(22.dp))
+            }
+            Spacer(Modifier.weight(1f))
+            Icon(Icons.Filled.PlayCircleFilled, contentDescription = null, tint = colors.primary, modifier = Modifier.size(30.dp))
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("وِرد اليوم", color = colors.secondary, style = MaterialTheme.typography.labelLarge)
-            Text(
-                ward.displayTitle,
-                color = colors.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.titleMedium,
-            )
-        }
-        Icon(Icons.Filled.PlayCircleFilled, contentDescription = null, tint = colors.primary, modifier = Modifier.size(30.dp))
     }
 }
 
@@ -1219,8 +1213,6 @@ fun CategoryScreen(vm: AppViewModel, categoryId: String, state: ContentState) {
                             bulk?.label.orEmpty(),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )
                         DownloadQueueControls(vm)
@@ -1257,63 +1249,67 @@ fun CategoryScreen(vm: AppViewModel, categoryId: String, state: ContentState) {
                     .background(Brush.linearGradient(listOf(accent, Slate)), RoundedCornerShape(12.dp)),
             ) {
                 Column {
-                    ListItem(
-                        modifier = Modifier.clickable { vm.open(Route.Subcategory(sub.id)) },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        leadingContent = {
+                    Column(
+                        modifier = Modifier
+                            .clickable { vm.open(Route.Subcategory(sub.id)) }
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            sub.name,
+                            color = Color.White,
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        if (total > 0) {
+                            Text(
+                                if (complete) "أتممت السلسلة ✓" else "$done من $total",
+                                color = Color.White.copy(alpha = 0.75f),
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             Icon(
                                 iconForCategory(categoryId),
                                 contentDescription = null,
                                 tint = if (complete) PositiveOnDark else GoldOnDark,
                             )
-                        },
-                        headlineContent = {
-                            Text(sub.name, color = Color.White, style = MaterialTheme.typography.titleMedium)
-                        },
-                        supportingContent = if (total > 0) {
-                            {
-                                Text(
-                                    if (complete) "أتممت السلسلة ✓" else "$done من $total",
-                                    color = Color.White.copy(alpha = 0.75f),
-                                    style = MaterialTheme.typography.bodyMedium,
+                            Spacer(Modifier.weight(1f))
+                            IconButton(onClick = {
+                                vm.toggleFollow(sub.id)
+                                vm.showMessage(
+                                    when {
+                                        following -> "أُلغيت متابعة «${sub.name}»"
+                                        // لا اشتراك يقع والإشعارات موقوفة،
+                                        // فالوعد كان يكذب على من أوقفها.
+                                        !vm.store.notificationsEnabled() ->
+                                            "فعِّل الإشعارات لتصلك دروس «${sub.name}» الجديدة"
+                                        else -> "ستصلك إشعارات دروس «${sub.name}» الجديدة"
+                                    },
+                                )
+                            }) {
+                                Icon(
+                                    if (following) Icons.Filled.NotificationsActive else Icons.Filled.NotificationsNone,
+                                    contentDescription = if (following) "إلغاء متابعة القسم" else "متابعة القسم",
+                                    tint = Color.White,
                                 )
                             }
-                        } else {
-                            null
-                        },
-                        trailingContent = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(onClick = {
-                                    vm.toggleFollow(sub.id)
-                                    vm.showMessage(
-                                        when {
-                                            following -> "أُلغيت متابعة «${sub.name}»"
-                                            // لا اشتراك يقع والإشعارات موقوفة،
-                                            // فالوعد كان يكذب على من أوقفها.
-                                            !vm.store.notificationsEnabled() ->
-                                                "فعِّل الإشعارات لتصلك دروس «${sub.name}» الجديدة"
-                                            else -> "ستصلك إشعارات دروس «${sub.name}» الجديدة"
-                                        },
-                                    )
-                                }) {
+                            if (complete) {
+                                IconButton(onClick = { certificateFor = sub }) {
                                     Icon(
-                                        if (following) Icons.Filled.NotificationsActive else Icons.Filled.NotificationsNone,
-                                        contentDescription = if (following) "إلغاء متابعة القسم" else "متابعة القسم",
-                                        tint = Color.White,
+                                        Icons.Filled.WorkspacePremium,
+                                        contentDescription = "شهادة الإتمام",
+                                        tint = GoldOnDark,
                                     )
-                                }
-                                if (complete) {
-                                    IconButton(onClick = { certificateFor = sub }) {
-                                        Icon(
-                                            Icons.Filled.WorkspacePremium,
-                                            contentDescription = "شهادة الإتمام",
-                                            tint = GoldOnDark,
-                                        )
-                                    }
                                 }
                             }
-                        },
-                    )
+                        }
+                    }
                     if (total > 0) {
                         ClassicLinearProgress(
                             progress = ratio,
@@ -1670,8 +1666,6 @@ fun LessonsScreen(vm: AppViewModel, subcategoryId: String, playback: PlaybackUiS
                             bulk?.label.orEmpty(),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )
                         DownloadQueueControls(vm)
@@ -2039,30 +2033,43 @@ fun SearchScreen(vm: AppViewModel, initial: String, playback: PlaybackUiState) {
             } else {
                 LazyColumn {
                     items(catRes, key = { "cat-${it.id}" }) { c ->
-                        ListItem(
-                            modifier = Modifier.clickable { commitSearch(); vm.open(Route.Category(c.id)) },
-                            leadingContent = { Icon(Icons.Filled.Folder, contentDescription = null, tint = Teal) },
-                            headlineContent = { Text(c.name) },
-                        )
+                        Column(
+                            modifier = Modifier
+                                .clickable { commitSearch(); vm.open(Route.Category(c.id)) }
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(c.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.fillMaxWidth())
+                            Icon(Icons.Filled.Folder, contentDescription = null, tint = Teal)
+                        }
                     }
                     items(subRes, key = { "sub-${it.id}" }) { s ->
-                        ListItem(
-                            modifier = Modifier.clickable { commitSearch(); vm.open(Route.Subcategory(s.id)) },
-                            leadingContent = { Icon(Icons.Filled.FolderOpen, contentDescription = null, tint = BlueBrand) },
-                            headlineContent = { Text(s.name) },
-                        )
+                        Column(
+                            modifier = Modifier
+                                .clickable { commitSearch(); vm.open(Route.Subcategory(s.id)) }
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(s.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.fillMaxWidth())
+                            Icon(Icons.Filled.FolderOpen, contentDescription = null, tint = BlueBrand)
+                        }
                     }
                     items(lesRes, key = { "les-${it.id}" }) { l ->
-                        ListItem(
-                            modifier = Modifier.clickable { commitSearch(); vm.openPlayer(l, lesRes) },
-                            leadingContent = { Icon(Icons.Filled.MusicNote, contentDescription = null, tint = Gold) },
-                            headlineContent = { Text(l.displayTitle) },
-                            supportingContent = if (l.speaker.isNotBlank()) {
-                                { Text(l.speaker) }
-                            } else {
-                                null
-                            },
-                        )
+                        Column(
+                            modifier = Modifier
+                                .clickable { commitSearch(); vm.openPlayer(l, lesRes) }
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(l.displayTitle, style = MaterialTheme.typography.titleMedium, modifier = Modifier.fillMaxWidth())
+                            if (l.speaker.isNotBlank()) {
+                                Text(l.speaker, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Icon(Icons.Filled.MusicNote, contentDescription = null, tint = Gold)
+                        }
                     }
                     if (lesRes.size >= 80) {
                         item {
@@ -2088,25 +2095,26 @@ fun SearchScreen(vm: AppViewModel, initial: String, playback: PlaybackUiState) {
                             )
                         }
                         items(transcriptRes, key = { "txt-${it.id}" }) { lesson ->
-                            ListItem(
-                                modifier = Modifier.clickable {
-                                    commitSearch()
-                                    vm.openPlayer(lesson, transcriptRes)
-                                },
-                                leadingContent = {
-                                    Icon(
-                                        Icons.AutoMirrored.Filled.MenuBook,
-                                        contentDescription = null,
-                                        tint = Teal,
-                                    )
-                                },
-                                headlineContent = { Text(lesson.displayTitle) },
-                                supportingContent = if (lesson.speaker.isNotBlank()) {
-                                    { Text(lesson.speaker) }
-                                } else {
-                                    null
-                                },
-                            )
+                            Column(
+                                modifier = Modifier
+                                    .clickable {
+                                        commitSearch()
+                                        vm.openPlayer(lesson, transcriptRes)
+                                    }
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(lesson.displayTitle, style = MaterialTheme.typography.titleMedium, modifier = Modifier.fillMaxWidth())
+                                if (lesson.speaker.isNotBlank()) {
+                                    Text(lesson.speaker, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Icon(
+                                    Icons.AutoMirrored.Filled.MenuBook,
+                                    contentDescription = null,
+                                    tint = Teal,
+                                )
+                            }
                         }
                     } else if (transcriptSearching) {
                         // سطرٌ واحد يقول إن الجواب في الطريق — بلا رسالة

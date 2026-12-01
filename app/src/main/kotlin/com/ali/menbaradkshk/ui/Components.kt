@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -59,6 +60,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -68,6 +70,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -135,6 +138,80 @@ fun sectionAwareTitle(vm: AppViewModel, lesson: Lesson): String {
     return "$section — $number"
 }
 
+
+/**
+ * صف درس في القوائم: العنوان يُعرض كاملاً بعرض الصفّ ويتعدّد أسطره بلا قطع
+ * بنقاط، وأزرار التشغيل والمشاركة والتنزيل والمفضلة أسفله لا تضغط النصّ.
+ */
+@Composable
+fun LessonListRow(
+    title: String,
+    speaker: String = "",
+    meta: String = "",
+    playing: Boolean,
+    onPlay: () -> Unit,
+    modifier: Modifier = Modifier,
+    titleColor: Color = Color.Unspecified,
+    playAccent: Color = Teal,
+    onTitleTextLayout: ((TextLayoutResult) -> Unit)? = null,
+    onSpeakerTextLayout: ((TextLayoutResult) -> Unit)? = null,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
+    val resolvedTitleColor =
+        if (titleColor == Color.Unspecified) MaterialTheme.colorScheme.onSurface else titleColor
+    Column(modifier.fillMaxWidth()) {
+        Text(
+            title,
+            modifier = Modifier.fillMaxWidth().testTag("lesson_row_title"),
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontWeight = FontWeight.SemiBold,
+                color = resolvedTitleColor,
+            ),
+            onTextLayout = { onTitleTextLayout?.invoke(it) },
+        )
+        if (speaker.isNotBlank()) {
+            Text(
+                speaker,
+                modifier = Modifier.fillMaxWidth().testTag("lesson_row_speaker"),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                onTextLayout = { onSpeakerTextLayout?.invoke(it) },
+            )
+        }
+        if (meta.isNotBlank()) {
+            Text(
+                meta,
+                modifier = Modifier.fillMaxWidth().testTag("lesson_row_meta"),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp)
+                .testTag("lesson_row_actions"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .background(if (playing) GreenBrand else playAccent, CircleShape)
+                    .clickable(onClick = onPlay),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                    contentDescription = if (playing) "إيقاف" else "تشغيل",
+                    tint = Color.White,
+                    modifier = Modifier.size(26.dp),
+                )
+            }
+            actions()
+        }
+    }
+}
+
 /// صف درس كامل بنمط الأصل: زر تشغيل دائري ملوّن، عنوان، متحدث، مدّة،
 /// وأزرار المفضّلة/التنزيل(بنسبة)/المشاركة، وشريط تقدّم محفوظ أسفل البطاقة.
 @Composable
@@ -188,78 +265,43 @@ fun AudioItem(
         shape = RoundedCornerShape(16.dp),
     ) {
         Column(Modifier.padding(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(46.dp)
-                        .background(if (playing) GreenBrand else accent, CircleShape)
-                        .clickable { vm.playback.play(lesson, playlist) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = if (playing) "إيقاف" else "تشغيل",
-                        tint = Color.White,
-                        modifier = Modifier.size(26.dp),
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        title,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            // نصٌّ على بطاقة داكنة: Teal يهبط إلى ≈ 2.3:1، فيحلّ
-                            // محلّه ذهب التحديد نفسه المستعمل في الشريط السفلي.
-                            color = when {
-                                active && dark -> SecondaryGold
-                                active -> Teal
-                                else -> MaterialTheme.colorScheme.onSurface
-                            },
-                        ),
-                    )
-                    if (lesson.speaker.isNotBlank()) {
-                        Text(
-                            lesson.speaker,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    // ⏱️🎧 المدّة وعدد الاستماعات في **سطر واحد** مفصولين بنقطة:
-                    // سطرٌ ثانٍ لأجل رقم يقرؤه المستخدم بطرف عينه يرفع ارتفاع
-                    // كل صفّ في التطبيق كلّه، وارتفاع الصفّ ثمنٌ يُدفع في كل
-                    // قائمة وكل تمريرة.
-                    val listens = remember(lesson.views) {
-                        com.ali.menbaradkshk.util.listenCountLabel(lesson.views)
-                    }
-                    val meta = listOfNotNull(
-                        formatDuration(durMs).takeIf { durMs > 0L },
-                        listens,
-                    ).joinToString(" • ")
-                    if (meta.isNotBlank()) {
-                        Text(
-                            meta,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                if (showActions) {
-                    DownloadButton(vm, lesson, size = 38.dp)
-                    Spacer(Modifier.width(4.dp))
-                    IconButton(onClick = { shareLesson(context, vm, lesson) }) {
-                        Icon(
-                            Icons.Filled.Share,
-                            contentDescription = "مشاركة",
-                            tint = brandTintOnSurface(Teal),
-                        )
-                    }
-                }
+            // ⏱️🎧 المدّة وعدد الاستماعات في سطر واحد مفصولين بنقطة.
+            val listens = remember(lesson.views) {
+                com.ali.menbaradkshk.util.listenCountLabel(lesson.views)
             }
+            val meta = listOfNotNull(
+                formatDuration(durMs).takeIf { durMs > 0L },
+                listens,
+            ).joinToString(" • ")
+            // نصٌّ على بطاقة داكنة: Teal يهبط إلى ≈ 2.3:1، فيحلّ
+            // محلّه ذهب التحديد نفسه المستعمل في الشريط السفلي.
+            val titleColor = when {
+                active && dark -> SecondaryGold
+                active -> Teal
+                else -> MaterialTheme.colorScheme.onSurface
+            }
+            LessonListRow(
+                title = title,
+                speaker = lesson.speaker,
+                meta = meta,
+                playing = playing,
+                onPlay = { vm.playback.play(lesson, playlist) },
+                titleColor = titleColor,
+                playAccent = accent,
+                actions = {
+                    if (showActions) {
+                        DownloadButton(vm, lesson, size = 38.dp)
+                        Spacer(Modifier.width(4.dp))
+                        IconButton(onClick = { shareLesson(context, vm, lesson) }) {
+                            Icon(
+                                Icons.Filled.Share,
+                                contentDescription = "مشاركة",
+                                tint = brandTintOnSurface(Teal),
+                            )
+                        }
+                    }
+                },
+            )
             if (listenedLabel != null) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
@@ -372,8 +414,6 @@ fun AudioCard(
                     title,
                     color = ArchiveIvory,
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -398,29 +438,42 @@ fun SectionCard(
 ) {
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(18.dp)
-    Row(
+    Column(
         modifier = Modifier.fillMaxWidth().clip(shape).background(colors.surface)
             .border(1.dp, colors.outlineVariant, shape)
             .clickable(role = Role.Button, onClickLabel = "افتح القسم", onClick = onClick)
             .heightIn(min = 76.dp)
             .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(Modifier.size(43.dp).background(colors.secondaryContainer, RoundedCornerShape(13.dp)),
-            contentAlignment = Alignment.Center) {
-            Icon(iconForCategory(categoryId), contentDescription = null, tint = colors.onSecondaryContainer,
-                modifier = Modifier.size(22.dp))
+        Text(
+            name,
+            color = colors.onSurface,
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (!subtitle.isNullOrBlank()) {
+            Text(
+                subtitle,
+                color = colors.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(name, color = colors.onSurface, style = MaterialTheme.typography.titleMedium,
-                maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (!subtitle.isNullOrBlank()) {
-                Text(subtitle, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(Modifier.size(43.dp).background(colors.secondaryContainer, RoundedCornerShape(13.dp)),
+                contentAlignment = Alignment.Center) {
+                Icon(iconForCategory(categoryId), contentDescription = null, tint = colors.onSecondaryContainer,
+                    modifier = Modifier.size(22.dp))
             }
+            Spacer(Modifier.weight(1f))
+            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = colors.onSurfaceVariant,
+                modifier = Modifier.size(18.dp))
         }
-        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = colors.onSurfaceVariant,
-            modifier = Modifier.size(18.dp))
     }
 }
 
@@ -454,8 +507,6 @@ fun MiniPlayer(
                         modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onErrorContainer,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
                     )
                     TextButton(onClick = onRetry) { Text("إعادة المحاولة") }
                     IconButton(onClick = onDismissError) {
@@ -475,10 +526,25 @@ fun MiniPlayer(
                     color = brandTintOnSurface(Teal),
                 )
             }
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+                Text(
+                    state.title,
+                    modifier = Modifier.fillMaxWidth().testTag("mini_player_title"),
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp),
+                )
+                val progress = if (state.durationMs > 0L) {
+                    (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f)
+                } else {
+                    0f
+                }
+                ClassicLinearProgress(
+                    progress = progress,
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(2.dp),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                 Box(
                     modifier = Modifier
                         .size(40.dp)
@@ -492,24 +558,7 @@ fun MiniPlayer(
                         modifier = Modifier.size(22.dp),
                     )
                 }
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        state.title,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp),
-                    )
-                    val progress = if (state.durationMs > 0L) {
-                        (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f)
-                    } else {
-                        0f
-                    }
-                    ClassicLinearProgress(
-                        progress = progress,
-                        modifier = Modifier.fillMaxWidth().height(2.dp),
-                    )
-                }
+                Spacer(Modifier.weight(1f))
                 // ⚠️ أهمّ عنصري تحكّم دائمين: OrangeBrand ‏≈ 2.4:1 وBlueBrand
                 // ‏≈ 1.7:1 على السطح الداكن — فتُستبدل درجتان فاتحتان هناك.
                 IconButton(onClick = onToggle) {
@@ -526,6 +575,7 @@ fun MiniPlayer(
                         contentDescription = "التالي",
                         tint = brandTintOnSurface(BlueBrand),
                     )
+                }
                 }
             }
         }

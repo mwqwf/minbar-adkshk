@@ -98,7 +98,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ali.menbaradkshk.data.Lesson
 import com.ali.menbaradkshk.data.NotificationItem
@@ -240,8 +239,6 @@ fun CarScreen(vm: AppViewModel, playback: PlaybackUiState) {
             playback.title.ifBlank { "اختر درساً للتشغيل" },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
             textAlign = TextAlign.Center,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
             color = Color.White,
             style = MaterialTheme.typography.headlineMedium,
         )
@@ -573,8 +570,7 @@ fun StatsScreen(vm: AppViewModel) {
                         headlineContent = {
                             Text(
                                 lesson?.displayTitle ?: "درس لم يعد متاحاً",
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth(),
                             )
                         },
                         supportingContent = {
@@ -820,57 +816,61 @@ fun NotificationsScreen(vm: AppViewModel) {
                 val hasTarget = n.type != "manual"
                 val isNew = n.createdAtMs > seenBefore
                 Column(Modifier.background(MaterialTheme.colorScheme.background)) {
-                    ListItem(
-                        modifier = if (hasTarget) {
+                    Column(
+                        modifier = (if (hasTarget) {
                             Modifier.clickable { openTarget(n) }
                         } else {
                             Modifier
-                        },
-                        leadingContent = {
+                        }).fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (isNew) {
+                                Box(
+                                    Modifier
+                                        .size(8.dp)
+                                        .background(OrangeBrand, CircleShape),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                            }
+                            Text(
+                                n.title.ifBlank { "إشعار" },
+                                fontWeight = if (isNew) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        n.body.takeIf(String::isNotBlank)?.let { body ->
+                            Text(body, modifier = Modifier.fillMaxWidth())
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             Box(
                                 modifier = Modifier.size(40.dp).background(Teal, CircleShape),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(notificationIcon(n.type), null, tint = Color.White, modifier = Modifier.size(20.dp))
                             }
-                        },
-                        headlineContent = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (isNew) {
-                                    Box(
-                                        Modifier
-                                            .size(8.dp)
-                                            .background(OrangeBrand, CircleShape),
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                }
-                                Text(
-                                    n.title.ifBlank { "إشعار" },
-                                    fontWeight = if (isNew) FontWeight.ExtraBold else FontWeight.SemiBold,
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                agoText(n.createdAtMs),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            // الحذف أحمر دائماً — لا رمادياً كبقيّة الأيقونات:
+                            // لونه وحده يميّزه عمّا لا يحذف شيئاً.
+                            IconButton(onClick = { vm.store.dismissNotification(n.id) }) {
+                                Icon(
+                                    Icons.Filled.Close,
+                                    contentDescription = "حذف",
+                                    modifier = Modifier.size(16.dp),
+                                    tint = MaterialTheme.colorScheme.error,
                                 )
                             }
-                        },
-                        supportingContent = n.body.takeIf(String::isNotBlank)?.let { { Text(it) } },
-                        trailingContent = {
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text(
-                                    agoText(n.createdAtMs),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                // الحذف أحمر دائماً — لا رمادياً كبقيّة الأيقونات:
-                                // لونه وحده يميّزه عمّا لا يحذف شيئاً.
-                                IconButton(onClick = { vm.store.dismissNotification(n.id) }) {
-                                    Icon(
-                                        Icons.Filled.Close,
-                                        contentDescription = "حذف",
-                                        modifier = Modifier.size(16.dp),
-                                        tint = MaterialTheme.colorScheme.error,
-                                    )
-                                }
-                            }
-                        },
-                    )
+                        }
+                    }
                     androidx.compose.material3.HorizontalDivider()
                 }
             }

@@ -120,7 +120,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -701,7 +700,7 @@ fun PlayerScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Icon(Icons.Filled.FolderOpen, contentDescription = null)
-                    Text(" القسم الفرعي: ${sub?.name?.ifBlank { null } ?: "فتح القسم"}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(" القسم الفرعي: ${sub?.name?.ifBlank { null } ?: "فتح القسم"}", modifier = Modifier.weight(1f, fill = false))
                 }
             }
             if (cat != null) {
@@ -711,7 +710,7 @@ fun PlayerScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Icon(Icons.Filled.Folder, contentDescription = null)
-                    Text(" القسم الرئيسي: ${cat.name}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(" القسم الرئيسي: ${cat.name}", modifier = Modifier.weight(1f, fill = false))
                 }
             }
             HorizontalDivider(Modifier.padding(vertical = 16.dp))
@@ -723,9 +722,22 @@ fun PlayerScreen(
                 similar.forEach { s ->
                     val sActive = playback.mediaId == s.id
                     val sSub = content.subcategoryById[s.subcategoryId]
-                    ListItem(
-                        modifier = Modifier.clickable { vm.playback.play(s, similar) },
-                        leadingContent = {
+                    Column(
+                        modifier = Modifier
+                            .clickable { vm.playback.play(s, similar) }
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            s.displayTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        sSub?.name?.takeIf(String::isNotBlank)?.let {
+                            Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
                                 modifier = Modifier
                                     .size(40.dp)
@@ -734,14 +746,12 @@ fun PlayerScreen(
                             ) {
                                 Icon(
                                     if (sActive && playback.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                    contentDescription = null,
+                                    contentDescription = if (sActive && playback.playing) "إيقاف" else "تشغيل",
                                     tint = Color.White,
                                 )
                             }
-                        },
-                        headlineContent = { Text(s.displayTitle, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                        supportingContent = sSub?.name?.takeIf(String::isNotBlank)?.let { { Text(it) } },
-                    )
+                        }
+                    }
                 }
             }
             Spacer(Modifier.height(16.dp))
@@ -1247,8 +1257,7 @@ private fun AutoplayNextBar(onStop: () -> Unit, onPlayNow: () -> Unit) {
         Text(
             "التالي: ${next.title}",
             style = MaterialTheme.typography.titleMedium,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(2.dp))
         Text(

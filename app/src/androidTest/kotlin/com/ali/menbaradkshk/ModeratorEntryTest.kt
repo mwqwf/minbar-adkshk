@@ -1,6 +1,7 @@
 package com.ali.menbaradkshk
 
 import android.content.Context
+import com.ali.menbaradkshk.BuildConfig
 import android.graphics.Color
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.compose.ui.semantics.Role
@@ -77,6 +78,11 @@ class ModeratorEntryTest {
                 compose.onAllNodesWithText("تسجيل الدخول بـ Google").fetchSemanticsNodes().size == 1
             }
             compose.onNodeWithText("تسجيل الدخول بـ Google").assertExists()
+            org.junit.Assert.assertTrue(
+                "معرّف ويب Google فارغ فيحُجب الزر أو يصمت كما في 2.9.0",
+                BuildConfig.ADMIN_GOOGLE_WEB_CLIENT_ID.isNotBlank() &&
+                    BuildConfig.ADMIN_GOOGLE_WEB_CLIENT_ID.contains("apps.googleusercontent.com"),
+            )
             compose.onNodeWithText("لديّ رمز دخول").assertExists()
             compose.onNodeWithText("فتح لوحة الإدارة الكاملة").assertDoesNotExist()
             compose.onNodeWithText("العودة إلى منبر").assertDoesNotExist()

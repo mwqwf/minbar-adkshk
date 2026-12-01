@@ -53,6 +53,8 @@ jobs:
         run: ./gradlew :app:lintDebug --no-daemon
       - name: بناء نسخة التصحيح
         run: ./gradlew :app:assembleDebug --no-daemon
+      - name: حارس معرّف ويب Google في حزمة التصحيح
+        run: python3 tools/check_google_web_client.py --apk app/build/outputs/apk/debug/app-debug.apk
       # 📄 وتقريرٌ **مقتضب** عند الفشل: أسطر الخطأ وحدها. وسكبُ التقرير كاملاً
       #    كان يدفن الخطأ تحت آلاف أسطر HTML — فلا يُقرأ.
       - name: أسطر الخطأ عند الفشل

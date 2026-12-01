@@ -130,3 +130,7 @@ gh run list -R <repo> -L 1 && gh run view <id> -R <repo> --log   # التحقّ�
 
 ترجمة + اختبارات خضراء + **برهانٌ مقروء من مصدر الحقيقة**: سجلّ التشغيلة يقول
 `jar verified` ويثبت النشر، أو لقطة `emulator-check`. ⛔ لا إعلان إنجازٍ من قول أداةٍ عن نفسها.
+
+## دخول المشرف بـ Google
+
+قبل أي إصدار: راجع [docs/GOOGLE_SIGNIN_CHECKLIST.md](../GOOGLE_SIGNIN_CHECKLIST.md) (معرّف الويب في الحزمة، SHA-1 لتوقيع Play، ونقاط الخادم).

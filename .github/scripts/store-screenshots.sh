@@ -258,8 +258,16 @@ def cmd(argv):
         sys.exit(0 if ok else 3)
     if c == "prepare-player":
         # انتظر النص وأزرار النسخ/المشاركة، ثم أوقف التشغيل كي لا يقفز الزمن.
+        # عنوان القسم وحده لا يكفي: الدرس الفارغ يعرض «النص المشروح» فوق
+        # «لا يوجد نص مشروح لهذا الدرس بعد.»
+        if visible("لا يوجد نص مشروح"):
+            print("empty annotated text placeholder")
+            sys.exit(2)
         if not wait_label("النص المشروح", 20):
             print("no annotated text")
+            sys.exit(2)
+        if visible("لا يوجد نص مشروح"):
+            print("empty annotated text placeholder")
             sys.exit(2)
         if not (wait_label("نسخ النص المشروح", 12) or wait_label("مشاركة النص المشروح", 4)):
             print("no copy/share actions")
@@ -267,6 +275,41 @@ def cmd(argv):
         subprocess.run(["adb", "shell", "input", "keyevent", "127"], check=False)  # MEDIA_PAUSE
         time.sleep(0.8)
         sys.exit(0)
+    if c == "open-annotated-player":
+        # من الرئيسية: جرّب عدّة دروس ظاهرة (مع تمرير) حتى يظهر نص مشروح للنسخ/المشاركة.
+        tap_label("الرئيسية", tab_bar=True)
+        time.sleep(1.5)
+        dismiss_overlays()
+        tried = set()
+        for round_i in range(4):
+            titles = list_public_titles()
+            titles.sort(key=lambda n: (-len(n["text"]), abs(n["cy"] - 900)))
+            for n in titles:
+                key = n["text"]
+                if key in tried or len(key) < 6:
+                    continue
+                tried.add(key)
+                print("try lesson", key, n["cx"], n["cy"])
+                adb("shell", "input", "tap", str(n["cx"]), str(n["cy"]))
+                time.sleep(5)
+                dismiss_overlays()
+                if visible("لا يوجد نص مشروح"):
+                    print("no transcript, back")
+                    adb("shell", "input", "keyevent", "4")
+                    time.sleep(1.2)
+                    continue
+                if visible("نسخ النص المشروح") or visible("مشاركة النص المشروح"):
+                    subprocess.run(["adb", "shell", "input", "keyevent", "127"], check=False)
+                    time.sleep(0.8)
+                    print("annotated player ready")
+                    sys.exit(0)
+                adb("shell", "input", "keyevent", "4")
+                time.sleep(1.2)
+            # اكشف بطاقات أسفل الشاشة
+            adb("shell", "input", "swipe", "540", "1400", "540", "500", "300")
+            time.sleep(1.2)
+        print("no annotated lesson found")
+        sys.exit(2)
     if c == "assert-public":
         items = nodes()
         hits = [n for n in items if forbidden_hit(n)]
@@ -429,26 +472,22 @@ python3 "$PY" assert-public || { dump_texts > "$OUT/ui-phone-03.txt" || true; ec
 dump_texts > "$OUT/ui-phone-03-lesson-list.txt" || true
 shot phone-03-lesson-list
 
-# مشغّل بدرس عام فيه نص مشروح: من هذه القائمة أوّلاً، ثم من الرئيسية عند الحاجة
-python3 "$PY" tap-lesson || true
-sleep 6
+# إعادة إقلاع بعد قائمة الدروس: المشغّل المصغّر يحجب شريط التبويبات.
+# المشغّل يُفتح من الرئيسية حتى نجد درساً فيه نص مشروح للنسخ/المشاركة.
+launch
+waitl "الرئيسية" 40 || true
 dismiss
-if ! python3 "$PY" prepare-player; then
-  adb shell input keyevent 4 || true
-  sleep 1
-  python3 "$PY" tap-tab "الرئيسية" || tap "الرئيسية" || true
-  sleep 2
-  python3 "$PY" tap-lesson || tap "مختارات المنبر ⭐" || true
-  sleep 6
-  dismiss
-  python3 "$PY" prepare-player || { dump_texts > "$OUT/ui-after-lesson.txt" || true; echo "player transcript not ready"; }
+if ! python3 "$PY" open-annotated-player; then
+  dump_texts > "$OUT/ui-after-lesson.txt" || true
+  echo "player transcript not ready"
 fi
 python3 "$PY" assert-public || true
+dump_texts > "$OUT/ui-phone-04-player.txt" || true
 shot phone-04-player
 
-# المصحف
-adb shell input keyevent 4 || true
-sleep 1
+# المصحف — إقلاع نظيف بلا مشغّل مصغّر يغطي التبويبات
+launch
+waitl "الرئيسية" 30 || true
 python3 "$PY" tap-tab "المصحف" || tap "المصحف" || true
 sleep 4
 dismiss
@@ -462,9 +501,9 @@ dismiss
 waitl "الأذكار" 20 || true
 shot phone-06-azkar
 
-# حوار المظهر العام (فاتح/داكن/حجم النص) — لا لقطة لدرج فيه مدخل المشرف
-python3 "$PY" tap-tab "الرئيسية" || tap "الرئيسية" || true
-sleep 2
+# حوار المظهر العام (فاتح/داكن/حجم النص) — إقلاع نظيف ثم درج الإعدادات
+launch
+waitl "الرئيسية" 30 || true
 dismiss
 if ! python3 "$PY" open-appearance; then
   dump_texts > "$OUT/ui-appearance-fail.txt" || true

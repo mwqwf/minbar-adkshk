@@ -10,14 +10,13 @@ import android.provider.Settings
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -97,11 +96,11 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -157,8 +156,6 @@ fun PlayerScreen(
     var feedbackMenu by remember { mutableStateOf(false) }
     var feedbackFor by remember { mutableStateOf<String?>(null) }
     var sleepSheet by remember { mutableStateOf(false) }
-    val transcriptAnchor = remember { BringIntoViewRequester() }
-    val scrollScope = rememberCoroutineScope()
 
     /// هل ملفّ هذا الدرس على الجهاز الآن؟ يُعاد حسابه مع كل مراجعة للمخزن
     /// كي يظهر بند «أرسل الملف الصوتي» فور اكتمال التنزيل ويختفي فور حذفه.
@@ -298,13 +295,11 @@ fun PlayerScreen(
             }
         },
     ) { padding ->
-        Column(
+        PlayerReadingScaffold(
             modifier = Modifier
                 .padding(padding)
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-        ) {
+                .fillMaxSize(),
+            header = {
             MaterialTheme(colorScheme = archive.colors) {
                 androidx.compose.material3.Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -416,10 +411,21 @@ fun PlayerScreen(
                                 Text("متاح بلا إنترنت", style = MaterialTheme.typography.labelMedium, color = archive.offlineText)
                             }
                         }
-                        TextButton(onClick = { scrollScope.launch { transcriptAnchor.bringIntoView() } }) {
-                            Text("النص المشروح")
-                        }
-
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            },
+            controls = {
+            MaterialTheme(colorScheme = archive.colors) {
+                androidx.compose.material3.Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = archive.surface,
+                    contentColor = archive.text,
+                    shadowElevation = 8.dp,
+                    border = archive.statusStrip?.let { BorderStroke(1.dp, archive.colors.outlineVariant) },
+                ) {
+                    Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                         // شريط التقدّم.
                         // ⚠️ قراءتا المخزن تفكّان JSON كاملاً، وهذه الشاشة تُعاد مرّتين في
                         // الثانية مع نبض الموضع — فكانتا تُنفَّذان في كل نبضة بلا داعٍ.
@@ -594,16 +600,16 @@ fun PlayerScreen(
                             }
                         }
                         Spacer(Modifier.height(8.dp))
-
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            },
+            transcript = {
             // واجهة القراءة لها نسق التطبيق الأصلي، ولا تتلوّن بنسق المشغّل.
-            Spacer(Modifier.fillMaxWidth().height(1.dp).bringIntoViewRequester(transcriptAnchor))
             TranscriptSection(vm = vm, lesson = current)
             Spacer(Modifier.height(8.dp))
-
+            },
+            extras = {
             // تشغيل تلقائي للتالي.
             Row(
                 Modifier.fillMaxWidth(),
@@ -727,7 +733,9 @@ fun PlayerScreen(
                     )
                 }
             }
-        }
+            Spacer(Modifier.height(16.dp))
+            },
+        )
     }
 
     // ---- ورقة مؤقّت النوم ----
@@ -950,6 +958,47 @@ private fun ArchiveTransportButton(
             .background(archive.button, CircleShape),
     ) {
         Icon(icon, contentDescription = label, tint = if (enabled) archive.text else archive.muted.copy(alpha = 0.40f))
+    }
+}
+
+/**
+ * تخطيط شاشة التشغيل: النص المشروح في المنطقة القابلة للتمرير فوق
+ * عناصر التحكّم المثبّتة أسفل الشاشة، فتبقى أزرار التشغيل في المتناول
+ * حتى مع متن طويل.
+ */
+@Composable
+internal fun PlayerReadingScaffold(
+    modifier: Modifier = Modifier,
+    header: @Composable ColumnScope.() -> Unit = {},
+    transcript: @Composable ColumnScope.() -> Unit = {},
+    extras: @Composable ColumnScope.() -> Unit = {},
+    controls: @Composable () -> Unit,
+) {
+    Column(modifier) {
+        Column(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, top = 16.dp),
+        ) {
+            header()
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .testTag("player_transcript"),
+            ) {
+                transcript()
+            }
+            extras()
+        }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .testTag("player_controls"),
+        ) {
+            controls()
+        }
     }
 }
 

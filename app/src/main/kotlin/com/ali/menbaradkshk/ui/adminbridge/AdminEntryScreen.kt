@@ -3,6 +3,21 @@ package com.ali.menbaradkshk.ui.adminbridge
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Login
+import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -71,6 +86,7 @@ internal fun AdminEntryScreen(
     var message by remember { mutableStateOf<String?>(null) }
     var identity by remember { mutableStateOf<String?>(null) }
     var code by remember { mutableStateOf("") }
+    var codeMode by remember { mutableStateOf(false) }
 
     fun closeLease() {
         verified?.close()
@@ -185,7 +201,7 @@ internal fun AdminEntryScreen(
         startCheck()
     }
 
-    BackHandler(enabled = busy) { /* A one-time code may already be in flight. */ }
+    BackHandler { if (!busy) onBack() }
 
     val active = verified
     if (resumed && active != null) {
@@ -210,143 +226,148 @@ internal fun AdminEntryScreen(
         return
     }
 
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text("دخول المشرفين", style = MaterialTheme.typography.headlineSmall)
-        Text("هذه الصفحة خاصة بالمشرفين. لا يوجد تسجيل عام، ومالك التطبيق (المتفائل) وحده يمنح المشرفين الجدد رمز الدخول.")
-        Text("اختر حساب Google الذي تستخدمه للإشراف. عند التسجيل لأول مرة يمكنك إرسال طلب إلى المالك.")
-        if (loading || busy) {
-            CircularProgressIndicator()
-        } else if (!blocked && !retryable && pendingToken == null) {
-            if (googleWebClientId.isNotEmpty()) {
-                OutlinedButton(
-                    enabled = resumed && activity != null,
-                    onClick = {
-                        identity = null
-                        code = ""
-                        busy = true
-                        message = null
-                        scope.launch {
-                            try {
-                                when (val result = signInExistingAdminWithGoogle(activity, googleWebClientId)) {
-                                    is AdminGoogleResult.Issued -> persistToken(result.token)
-                                    is AdminGoogleResult.NeedsApproval -> {
-                                        identity = result.identity
-                                        message = messageForAdminGoogleResult(result)
-                                    }
-                                    else -> message = messageForAdminGoogleResult(result)
-                                }
-                            } catch (cancel: CancellationException) {
-                                throw cancel
-                            } catch (_: Exception) {
-                                message = "تعذّر حفظ الجلسة. أعد محاولة حفظها."
-                            } finally {
-                                busy = false
-                            }
-                        }
-                    },
-                ) { Text("المتابعة بحساب Google") }
-            } else {
-                Text("الدخول بـ Google غير متاح في هذه النسخة.")
-            }
+    Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(24.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            val formBusy = loading || busy
             val candidate = identity
-            if (candidate != null) {
-                OutlinedButton(onClick = {
+            com.ali.ishaqiyin_admin.ui.AdminLoginForm(
+                loading = formBusy,
+                error = message.orEmpty(),
+                codeMode = codeMode,
+                code = code,
+                onGoogleClick = googleClick@{
+                    if (googleWebClientId.isEmpty()) {
+                        message = "الدخول بـ Google غير متاح في هذه النسخة."
+                        return@googleClick
+                    }
+                    identity = null
+                    code = ""
                     busy = true
+                    message = null
                     scope.launch {
                         try {
-                            val result = AdminBridgeApi.send("POST", "/access/request-code",
-                                org.json.JSONObject(), candidate).optString("result")
-                            message = when (result) {
-                                "ok" -> "أُرسل الطلب إلى المالك. أدخل الرمز الذي يعطيه لك."
-                                "rate_limited" -> "لديك طلب حديث. انتظر رمز المالك."
-                                "already_authorized" -> "حسابك معتمد. تابع بحساب Google مجددًا."
-                                "blocked" -> "هذا الحساب موقوف. راجع المالك."
-                                else -> "تعذّر إرسال الطلب."
+                            when (val result = signInExistingAdminWithGoogle(activity, googleWebClientId)) {
+                                is AdminGoogleResult.Issued -> persistToken(result.token)
+                                is AdminGoogleResult.NeedsApproval -> {
+                                    identity = result.identity
+                                    codeMode = true
+                                    message = messageForAdminGoogleResult(result)
+                                }
+                                else -> message = messageForAdminGoogleResult(result)
                             }
                         } catch (cancel: CancellationException) {
                             throw cancel
                         } catch (_: Exception) {
-                            message = "تعذّر إرسال الطلب. حاول تسجيل الدخول مجددًا."
+                            message = "تعذّر حفظ الجلسة. أعد محاولة حفظها."
                         } finally {
                             busy = false
                         }
                     }
-                }, enabled = resumed) { Text("إرسال طلب اعتماد إلى المالك") }
-                OutlinedTextField(
-                    value = code,
-                    onValueChange = { code = it.take(24) },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("رمز الاعتماد أو الدعوة") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.Characters,
-                        autoCorrectEnabled = false,
-                        keyboardType = KeyboardType.Password,
-                    ),
-                )
-                Button(
-                    onClick = {
-                        val input = code.trim()
-                        code = ""
-                        busy = true
-                        message = null
-                        scope.launch {
-                            try {
-                                val token = if (input.matches(Regex("[0-9]{6}"))) {
-                                    val result = AdminBridgeApi.send("POST", "/access/verify-code",
-                                        org.json.JSONObject().put("code", input), candidate).optString("result")
-                                    if (result !in setOf("ok", "already_authorized")) {
-                                        message = if (result == "blocked") "هذا الحساب موقوف. راجع المالك."
-                                        else "تعذّر اعتماد الرمز. تحقّق منه أو اطلب رمزًا جديدًا."
-                                        return@launch
-                                    }
-                                    AdminBridgeApi.exchangeIdentity(candidate)
-                                } else AdminBridgeApi.redeem(input, candidate)
-                                persistToken(token)
-                            } catch (cancel: CancellationException) {
-                                throw cancel
-                            } catch (error: AdminBridgeFailure) {
-                                message = messageForAdminSignInHttpFailure(error.statusCode)
-                            } catch (_: Exception) {
-                                message = messageForAdminGoogleResult(AdminGoogleResult.Retry)
-                            } finally {
-                                busy = false
-                            }
-                        }
-                    },
-                    enabled = resumed && (code.trim().matches(Regex("[0-9]{6}")) || normalizedAdminCode(code) != null),
-                ) { Text("تأكيد الرمز") }
-            }
-        }
-        message?.let {
-            Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
-        }
-        if (!busy && !loading && pendingToken != null && !logoutFailed) {
-            TextButton(onClick = {
-                val token = pendingToken ?: return@TextButton
-                busy = true
-                scope.launch {
-                    try {
-                        persistToken(token)
-                    } catch (cancel: CancellationException) {
-                        throw cancel
-                    } catch (_: Exception) {
-                        message = "تعذّر حفظ الجلسة. تحقّق من مساحة الجهاز ثم أعد المحاولة."
-                    } finally {
-                        busy = false
+                },
+                onShowCode = { codeMode = true; message = null },
+                onCodeChange = { code = it },
+                onRedeemClick = redeemClick@{
+                    val input = code.trim()
+                    if (candidate == null) {
+                        message = "اختر حساب Google أولاً ثم أدخل الرمز."
+                        return@redeemClick
                     }
-                }
-            }) { Text("إعادة حفظ الجلسة") }
+                    code = ""
+                    busy = true
+                    message = null
+                    scope.launch {
+                        try {
+                            val token = if (input.matches(Regex("[0-9]{6}"))) {
+                                val result = AdminBridgeApi.send("POST", "/access/verify-code",
+                                    org.json.JSONObject().put("code", input), candidate).optString("result")
+                                if (result !in setOf("ok", "already_authorized")) {
+                                    message = if (result == "blocked") "هذا الحساب موقوف. راجع المالك."
+                                    else "تعذّر اعتماد الرمز. تحقّق منه أو اطلب رمزًا جديدًا."
+                                    return@launch
+                                }
+                                AdminBridgeApi.exchangeIdentity(candidate)
+                            } else AdminBridgeApi.redeem(input, candidate)
+                            persistToken(token)
+                        } catch (cancel: CancellationException) {
+                            throw cancel
+                        } catch (error: AdminBridgeFailure) {
+                            message = messageForAdminSignInHttpFailure(error.statusCode)
+                        } catch (_: Exception) {
+                            message = messageForAdminGoogleResult(AdminGoogleResult.Retry)
+                        } finally {
+                            busy = false
+                        }
+                    }
+                },
+                googleEnabled = !formBusy && resumed && activity != null,
+                redeemEnabled = !formBusy && (
+                    code.length == 8 || (candidate != null && code.trim().matches(Regex("[0-9]{6}")))
+                ),
+                trailing = {
+                    // حالات وظيفية بعد محاولة الدخول فقط — لا تظهر في الشاشة الأولى.
+                    if (candidate != null && codeMode && !formBusy) {
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = {
+                                busy = true
+                                scope.launch {
+                                    try {
+                                        val result = AdminBridgeApi.send("POST", "/access/request-code",
+                                            org.json.JSONObject(), candidate).optString("result")
+                                        message = when (result) {
+                                            "ok" -> "أُرسل الطلب إلى المالك. أدخل الرمز الذي يعطيه لك."
+                                            "rate_limited" -> "لديك طلب حديث. انتظر رمز المالك."
+                                            "already_authorized" -> "حسابك معتمد. تابع بحساب Google مجددًا."
+                                            "blocked" -> "هذا الحساب موقوف. راجع المالك."
+                                            else -> "تعذّر إرسال الطلب."
+                                        }
+                                    } catch (cancel: CancellationException) {
+                                        throw cancel
+                                    } catch (_: Exception) {
+                                        message = "تعذّر إرسال الطلب. حاول تسجيل الدخول مجددًا."
+                                    } finally {
+                                        busy = false
+                                    }
+                                }
+                            },
+                            enabled = resumed,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("إرسال طلب اعتماد إلى المالك") }
+                    }
+                    if (!formBusy && pendingToken != null && !logoutFailed) {
+                        Spacer(Modifier.height(8.dp))
+                        TextButton(onClick = {
+                            val token = pendingToken ?: return@TextButton
+                            busy = true
+                            scope.launch {
+                                try {
+                                    persistToken(token)
+                                } catch (cancel: CancellationException) {
+                                    throw cancel
+                                } catch (_: Exception) {
+                                    message = "تعذّر حفظ الجلسة. تحقّق من مساحة الجهاز ثم أعد المحاولة."
+                                } finally {
+                                    busy = false
+                                }
+                            }
+                        }) { Text("إعادة حفظ الجلسة") }
+                    }
+                    if (!formBusy && retryable) {
+                        Spacer(Modifier.height(8.dp))
+                        TextButton(onClick = ::startCheck) { Text("إعادة التحقق") }
+                    }
+                    if (!formBusy && (blocked || unlockedToken != null || pendingToken != null || retryable)) {
+                        Spacer(Modifier.height(8.dp))
+                        TextButton(onClick = ::signOut) { Text("مسح الجلسة من هذا الجهاز") }
+                    }
+                },
+            )
         }
-        if (!busy && !loading && retryable) TextButton(onClick = ::startCheck) { Text("إعادة التحقق") }
-        if (!busy && !loading && (blocked || unlockedToken != null || pendingToken != null || retryable)) {
-            TextButton(onClick = ::signOut) { Text("مسح الجلسة من هذا الجهاز") }
-        }
-        AdminAccountDeletionLink()
-        TextButton(onClick = onBack, enabled = !busy) { Text("رجوع") }
     }
 }

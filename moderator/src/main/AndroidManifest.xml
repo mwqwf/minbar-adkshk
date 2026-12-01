@@ -51,6 +51,7 @@
 
     <application>
         <activity android:name=".MainActivity" android:exported="false"
+            android:launchMode="singleTop"
             android:theme="@style/Theme.MinbarAdmin" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ModeratorShareActivity" android:exported="true" android:enabled="false"
             android:excludeFromRecents="true" android:label="@string/moderator_share_label"

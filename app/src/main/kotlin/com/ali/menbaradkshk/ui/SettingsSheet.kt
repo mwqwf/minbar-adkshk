@@ -3,6 +3,8 @@
 package com.ali.menbaradkshk.ui
 
 import android.app.Activity
+import com.ali.menbaradkshk.ui.adminbridge.AdminAccountDeletionLink
+import com.ali.menbaradkshk.ui.adminbridge.openAdminPanel
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -267,7 +269,7 @@ fun SettingsDrawerContent(vm: AppViewModel, requestNotifications: () -> Unit) {
                     subtitle = "للمشرفين المعتمدين فقط",
                     onClick = {
                         vm.closeSettings()
-                        vm.open(Route.Admin)
+                        context.openAdminPanel()
                     },
                 )
                 SettingsTile(
@@ -650,6 +652,9 @@ fun SettingsDrawerContent(vm: AppViewModel, requestNotifications: () -> Unit) {
                         iconTint = MaterialTheme.colorScheme.error,
                         onClick = { deleteDialog = true },
                     )
+                }
+                item(key = "admin-delete") {
+                    AdminAccountDeletionLink()
                 }
             }
         }

@@ -42,7 +42,7 @@ object MinbarAdminApi {
             throw ApiException(401, "تغيّر حساب طابور الرفع.")
         }
         if (token != null) return "Bearer $token"
-        throw ApiException(401, "انتهت جلسة الإشراف.")
+        throw ApiException(401, "انتهت جلسة الدخول. سجّل الخروج ثم ادخل بحساب Google مجدّداً.")
     }
 
     private fun readBody(connection: HttpURLConnection): String {

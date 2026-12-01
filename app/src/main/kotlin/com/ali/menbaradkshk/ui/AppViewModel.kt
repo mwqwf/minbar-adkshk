@@ -937,73 +937,13 @@ class AppViewModel(
      * كي يصحّ الشكلان. المسارات القائمة لم تتغيّر.
      */
     fun handleDeepLink(uri: Uri?) {
-        if (uri == null) return
-        val host = uri.host.orEmpty()
-        if (host == "my-submissions" || "my-submissions" in uri.pathSegments) return
-        val segments = uri.pathSegments.orEmpty()
-        // وجهة إشعارٍ عامّ بلا هدف بعينه (`minbar://notifications`): شاشة الإشعارات.
-        if (host == "notifications") {
-            open(Route.Notifications)
-            return
-        }
-        // وجهة تذكير الأذكار: `minbar://adhkar/<القسم>` تفتح القسم مباشرةً،
-        // و`minbar://adhkar` تفتح قائمة الأقسام.
-        if (host == "adhkar") {
-            val section = segments.firstOrNull()?.takeIf(String::isNotBlank)
-            open(when (section) {
-                null -> Route.Adhkar
-                "tasbih" -> Route.Tasbih()
-                else -> Route.AdhkarSection(com.ali.menbaradkshk.data.WirdCatalog.groups
-                    .firstOrNull { it.id == "wird_$section" }?.id ?: section)
-            })
-            return
-        }
-        // وجهة تذكير وِرد المصحف (`minbar://quran`): الفهرس لا آية بعينها —
-        // فيه «تابع القراءة» وسطرُ ما بقي من الوِرد معاً.
-        if (host == "quran") {
-            open(Route.Quran)
-            return
-        }
-        // وجهة إشعار التحميل (minbar://downloads) — كان يفتح الرئيسية.
-        if (host == "downloads" || uri.path?.contains("downloads") == true) {
-            open(Route.Downloads)
-            return
-        }
-        // `minbar://lesson/<id>` (المعرّف أول جزء بعد المضيف) أو
-        // `https://…/lesson/<id>` (المعرّف بعد الكلمة داخل المسار).
-        fun idFor(keyword: String): String? {
-            if (host == keyword) return segments.firstOrNull()?.takeIf(String::isNotBlank)
-            val index = segments.indexOf(keyword)
-            return if (index >= 0 && segments.size > index + 1) {
-                segments[index + 1].takeIf(String::isNotBlank)
-            } else {
-                null
-            }
-        }
-
-        idFor("lesson")?.let { id ->
-            val seconds = uri.getQueryParameter("t")?.toLongOrNull()
+        val parsed = ListenerDeepLink.parse(uri) ?: return
+        open(parsed.route)
+        if (parsed.refreshCatalog) {
             viewModelScope.launch {
-                content.refresh(false)
-                open(Route.Lesson(id, seconds?.times(1_000L)))
+                runCatching { content.refresh(false) }
+                    .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
             }
-            return
-        }
-        // `subcategory` هو اسم المخطّط الخاص، و`section` هو مسار الموقع لنفس
-        // الشيء — الاسمان مترادفان هنا كي يفتح رابط الموقع القسمَ في التطبيق.
-        (idFor("subcategory") ?: idFor("section"))?.let { id ->
-            viewModelScope.launch {
-                content.refresh(false)
-                open(Route.Subcategory(id))
-            }
-            return
-        }
-        idFor("category")?.let { id ->
-            viewModelScope.launch {
-                content.refresh(false)
-                open(Route.Category(id))
-            }
-            return
         }
     }
 

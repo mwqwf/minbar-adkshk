@@ -153,6 +153,10 @@ class MinbarApplication : Application(), Configuration.Provider, SingletonImageL
         /// المجلد نفسه ترميان استثناءً. وهو فهرس منفصل تماماً عن «تنزيلاتي»:
         /// لا يمسّ `pruneDownloads` ولا حذف التنزيل، والملف المنزَّل صراحةً
         /// يبقى مقدَّماً دائماً لأنّه يُقرأ بمسار محلّي لا يمرّ بالكاش أصلاً.
+        /// مرجع جاهز بلا إنشاء ولا قفل — يُستعمل في مسار `onCreate` السريع
+        /// لخدمة التشغيل حتى لا يُحجب الخيط الرئيسي خلف تسخين الفهرس.
+        fun mediaCacheIfReady(): SimpleCache? = cacheInstance
+
         @androidx.annotation.OptIn(markerClass = [UnstableApi::class])
         fun mediaCache(context: Context): SimpleCache = cacheInstance ?: synchronized(this) {
             cacheInstance ?: SimpleCache(

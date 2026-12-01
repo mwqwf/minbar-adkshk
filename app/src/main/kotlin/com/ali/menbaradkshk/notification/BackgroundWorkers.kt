@@ -426,7 +426,7 @@ class PulseWorker(
         val store = LocalStore.get(applicationContext)
         val now = System.currentTimeMillis()
         store.setLastPulseMs(now)
-        val pulse = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val pulse = com.ali.menbaradkshk.data.MinbarApi.cancellable {
             com.ali.menbaradkshk.data.MinbarApi.pulse()
         }
         if (pulse != null) {
@@ -523,15 +523,19 @@ class PulseWorker(
         val since = (baseline + 1).let { it - it % HOUR_MS }
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             runCatching {
-                val items = com.ali.menbaradkshk.data.MinbarApi.notifications(since, LIMIT)
+                val items = com.ali.menbaradkshk.data.MinbarApi.cancellable {
+                    com.ali.menbaradkshk.data.MinbarApi.notifications(since, LIMIT)
+                }
                 // الأقدم أولاً كي يظهر ترتيب الوصول طبيعياً في شريط النظام.
                 (items.length() - 1 downTo 0).mapNotNull { items.optJSONObject(it) }
                     .forEach { handle(it, private = false) }
             }
             if (hasSupportHistory()) {
                 runCatching {
-                    val items = com.ali.menbaradkshk.data.MinbarApi
-                        .getUser(applicationContext, "/v1/me/notifications?since=$since")
+                    val items = com.ali.menbaradkshk.data.MinbarApi.cancellable {
+                        com.ali.menbaradkshk.data.MinbarApi
+                            .getUser(applicationContext, "/v1/me/notifications?since=$since")
+                    }
                         .optJSONArray("items") ?: org.json.JSONArray()
                     (items.length() - 1 downTo 0).mapNotNull { items.optJSONObject(it) }
                         .forEach { handle(it, private = true) }

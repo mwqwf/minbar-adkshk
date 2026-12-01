@@ -75,8 +75,8 @@ internal class CatalogBootIo(
     companion object {
         fun device(app: Context) = CatalogBootIo(
             asset = app.assets::open,
-            online = { MinbarApi.catalog() },
-            probe = { MinbarApi.probe() },
+            online = { MinbarApi.cancellable { MinbarApi.catalog() } },
+            probe = { MinbarApi.cancellable { MinbarApi.probe() } },
             seed = { AssetPackSeeder.seed(app, it) },
         )
     }
@@ -589,12 +589,12 @@ class ContentRepository internal constructor(
         coroutineScope {
             // طلب واحد: ما تغيّر في المجموعات الثلاث منذ علاماتها + سجلّ الحذف
             // منذ علامته. أي فشل ⇒ الجلب الكامل كما كان.
-            val delta = MinbarApi.delta(
+            val delta = MinbarApi.cancellable { MinbarApi.delta(
                 lessonsSince = stored.maxUpdatedMs,
                 categoriesSince = stored.categoriesUpdatedMs,
                 subcategoriesSince = stored.subcategoriesUpdatedMs,
                 deletedSince = sinceDeleted,
-            )
+            ) }
             val deletedArray = delta.optJSONArray("deleted") ?: JSONArray()
             if (deletedArray.length() > MAX_DELTA_DOCS) return@coroutineScope false
             val deleted = deletedFromDelta(deletedArray)

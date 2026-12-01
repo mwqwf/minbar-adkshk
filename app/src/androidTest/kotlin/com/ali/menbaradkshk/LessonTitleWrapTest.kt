@@ -32,7 +32,7 @@ class LessonTitleWrapTest {
     private val longTitle =
         "شرح بن عاشر (الشامل لما يحتاجه المريد من علم التوحيد والفقه والسلوك)"
     private val longSpeaker =
-        "استُمع إليه مراراً في مجالس العلم بالجامع الأعظم على يد الشيخ المقرئ"
+        "استُمع إليه مراراً في مجالس العلم بالجامع الأعظم على يد الشيخ المقرئ، مع تعليق طويل يوضح اسم المتحدّث بالكامل دون قطع"
 
     @Test
     fun longArabicTitleWrapsFullyAt360dp() {
@@ -99,8 +99,9 @@ class LessonTitleWrapTest {
         }
         compose.onNodeWithText(longTitle).assertIsDisplayed()
         compose.onNodeWithContentDescription("تشغيل").assertIsDisplayed()
-        val title = compose.onNodeWithTag("mini_player_title").fetchSemanticsNode()
-        val play = compose.onNodeWithContentDescription("تشغيل").fetchSemanticsNode()
+        // سطح المشغّل المصغّر قابل للنقر فيدمج دلالات الأبناء؛ نقرأ الشجرة غير المدمجة.
+        val title = compose.onNodeWithTag("mini_player_title", useUnmergedTree = true).fetchSemanticsNode()
+        val play = compose.onNodeWithContentDescription("تشغيل", useUnmergedTree = true).fetchSemanticsNode()
         assertTrue(
             "عنوان المشغّل المصغّر يلتف فوق أزرار التحكّم",
             play.positionInRoot.y + 1f >= title.positionInRoot.y + title.size.height - 2f,

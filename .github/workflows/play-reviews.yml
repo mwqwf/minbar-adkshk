@@ -5,17 +5,17 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: list أو reply
+        description: "list or reply"
         required: true
         default: list
         type: choice
         options: [list, reply]
       replies_json:
-        description: JSON {reviewId: replyText} لوضع الرد
+        description: "JSON object of reviewId to replyText"
         required: false
         type: string
       replies_file:
-        description: مسار ملف JSON في المستودع إن لم يُمرَّر replies_json
+        description: "Path to a JSON file in the repo if replies_json is empty"
         required: false
         type: string
         default: tools/play-review-replies.json

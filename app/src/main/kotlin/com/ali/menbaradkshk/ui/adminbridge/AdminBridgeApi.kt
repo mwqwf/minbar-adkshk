@@ -224,7 +224,11 @@ internal fun verifiedAdminRole(role: String): AdminRole? = when (role) {
 internal fun normalizedAdminCode(code: String): String? =
     code.trim().uppercase(Locale.ROOT).takeIf { it.matches(Regex("[A-HJ-NP-Z2-9]{8}")) }
 
-internal class AdminBridgeFailure(val statusCode: Int) : IOException("Admin request failed")
+internal class AdminBridgeFailure(
+    val statusCode: Int,
+    val errorCode: String? = null,
+    val serverMessage: String? = null,
+) : IOException("Admin request failed")
 
 /** A session capability, not a source of credentials. The Worker checks roles on every operation. */
 internal fun AdminGrant.openVerifiedSession(token: String, onRejected: () -> Unit): VerifiedAdminSession =
@@ -947,7 +951,21 @@ internal object AdminBridgeApi {
                 connection.outputStream.use { it.write(bytes) }
             }
             val status = connection.responseCode
-            if (status !in 200..299 || acceptedStatuses?.contains(status) == false) throw AdminBridgeFailure(status)
+            if (status !in 200..299 || acceptedStatuses?.contains(status) == false) {
+                val errBody = runCatching {
+                    (connection.errorStream ?: connection.inputStream)?.use { stream ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val part = ByteArray(2048)
+                        while (out.size() < 8192) {
+                            val n = stream.read(part)
+                            if (n < 0) break
+                            out.write(part, 0, n)
+                        }
+                        out.toString(Charsets.UTF_8.name())
+                    }
+                }.getOrNull()
+                throw parseAdminBridgeFailure(status, errBody)
+            }
             if (requirePrivateJson) {
                 check(connection.contentType?.substringBefore(';')?.trim()
                     ?.equals("application/json", ignoreCase = true) == true)

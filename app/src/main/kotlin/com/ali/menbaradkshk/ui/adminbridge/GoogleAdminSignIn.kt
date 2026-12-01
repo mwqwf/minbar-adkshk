@@ -19,6 +19,9 @@ internal sealed interface AdminGoogleResult {
     data object NoAccount : AdminGoogleResult
     class NeedsApproval(val identity: String) : AdminGoogleResult
     data object Retry : AdminGoogleResult
+    data object TokenRejected : AdminGoogleResult
+    data object Blocked : AdminGoogleResult
+    data object Misconfigured : AdminGoogleResult
 }
 
 /** An identity token goes straight to the existing membership-gated session exchange. */
@@ -38,17 +41,16 @@ internal suspend fun signInExistingAdminWithGoogle(
         try {
             AdminGoogleResult.Issued(AdminBridgeApi.exchangeIdentity(identityToken))
         } catch (e: AdminBridgeFailure) {
-            if (e.statusCode in setOf(401, 403)) AdminGoogleResult.NeedsApproval(identityToken)
-            else throw e
+            classifyAdminExchangeFailure(e.statusCode, e.errorCode, identityToken)
         }
     } catch (e: CancellationException) {
         throw e
-    } catch (_: GetCredentialCancellationException) {
-        AdminGoogleResult.Cancelled
-    } catch (_: NoCredentialException) {
-        AdminGoogleResult.NoAccount
-    } catch (_: GetCredentialException) {
-        AdminGoogleResult.Unavailable
+    } catch (e: GetCredentialCancellationException) {
+        classifyGoogleCredentialFailure(e::class.java.name, e.type, e.message.orEmpty())
+    } catch (e: NoCredentialException) {
+        classifyGoogleCredentialFailure(e::class.java.name, e.type, e.message.orEmpty())
+    } catch (e: GetCredentialException) {
+        classifyGoogleCredentialFailure(e::class.java.name, e.type, e.message.orEmpty())
     } catch (_: IOException) {
         AdminGoogleResult.Retry
     } catch (_: Exception) {

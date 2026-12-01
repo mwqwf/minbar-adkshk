@@ -232,14 +232,11 @@ internal fun AdminEntryScreen(
                             try {
                                 when (val result = signInExistingAdminWithGoogle(activity, googleWebClientId)) {
                                     is AdminGoogleResult.Issued -> persistToken(result.token)
-                                    AdminGoogleResult.Cancelled -> Unit
-                                    AdminGoogleResult.NoAccount -> message = "لم يُعثر على حساب Google."
                                     is AdminGoogleResult.NeedsApproval -> {
                                         identity = result.identity
-                                        message = "يمكنك الآن طلب الاعتماد أو إدخال رمز المالك لهذا الحساب."
+                                        message = messageForAdminGoogleResult(result)
                                     }
-                                    AdminGoogleResult.Unavailable -> message = "تعذّر استخدام Google في هذه النسخة أو على هذا الجهاز."
-                                    AdminGoogleResult.Retry -> message = "تعذّر إتمام الدخول. أعد المحاولة بعد قليل."
+                                    else -> message = messageForAdminGoogleResult(result)
                                 }
                             } catch (cancel: CancellationException) {
                                 throw cancel

@@ -76,10 +76,14 @@ class ModeratorEntryTest {
             compose.waitUntil(15_000) {
                 compose.onAllNodesWithText("تسجيل الدخول بـ Google").fetchSemanticsNodes().size == 1
             }
+            compose.onNodeWithText("تسجيل الدخول بـ Google").assertExists()
+            compose.onNodeWithText("لديّ رمز دخول").assertExists()
             compose.onNodeWithText("فتح لوحة الإدارة الكاملة").assertDoesNotExist()
             compose.onNodeWithText("العودة إلى منبر").assertDoesNotExist()
             compose.onNodeWithText("دخول الإدارة").assertDoesNotExist()
             compose.onNodeWithText("تأكيد الرمز").assertDoesNotExist()
+            compose.onNodeWithText("إغلاق لوحة الإدارة").assertDoesNotExist()
+            compose.onNodeWithText("طلب حذف حساب المشرف وبياناته").assertDoesNotExist()
         }
     }
     @Test fun readAndCountQuranicDhikrOffline() {
@@ -106,5 +110,4 @@ class ModeratorEntryTest {
             compose.waitUntil { store.adhkarDone("wird_quranic", 0) == 1L }
         }
     }
-
 }

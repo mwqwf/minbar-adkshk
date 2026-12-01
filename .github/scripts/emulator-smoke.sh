@@ -34,11 +34,17 @@ case "$FG" in
 esac
 
 adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-report=$(adb shell am instrument -w -r -e class com.ali.menbaradkshk.ModeratorEntryTest     "$PKG.test/androidx.test.runner.AndroidJUnitRunner")
-echo "$report"
-grep -Fq 'OK (2 tests)' <<< "$report"
 
-report=$(adb shell am instrument -w -r -e class com.ali.menbaradkshk.ListenerMediaDeviceTest \
-    "$PKG.test/androidx.test.runner.AndroidJUnitRunner")
-echo "$report"
-grep -Fq 'OK (1 test)' <<< "$report"
+# إيقاف النشاط السابق كي تبدأ كل فئة من نشاط جديد يراه ComposeTestRule.
+instrument() {
+  local class="$1" expected="$2"
+  adb shell am force-stop "$PKG" || true
+  sleep 1
+  report=$(adb shell am instrument -w -r -e class "$class"     "$PKG.test/androidx.test.runner.AndroidJUnitRunner")
+  echo "$report"
+  grep -Fq "$expected" <<< "$report"
+}
+
+instrument com.ali.menbaradkshk.ModeratorEntryTest 'OK (2 tests)'
+instrument com.ali.menbaradkshk.ListenerMediaDeviceTest 'OK (1 test)'
+instrument com.ali.menbaradkshk.AdminLoginLeaveTest 'OK (1 test)'

@@ -113,8 +113,10 @@ class PlayEdit:
                     raise
 
     def commit(self):
-        self.request("POST", self.url + ":commit", b"")
+        result = self.request("POST", self.url + ":commit", b"")
         self.committed = True
+        if result:
+            print("استجابة اعتماد التعديل:", json.dumps(result, ensure_ascii=False)[:800])
 
 
 def main():
@@ -127,7 +129,10 @@ def main():
     parser.add_argument("--track", default="internal", choices=STAGE_TRACKS)
     # draft: يُحفظ الإصدار مسودّةً على مسار الاختبار بلا طرح، ويبقى إصدار المسار المكتمل كما هو.
     parser.add_argument("--release-status", default="completed", choices=("completed", "draft"))
+    parser.add_argument("--notes", default="", help="ملاحظات «ما الجديد» بالعربية (تُقصّ إلى 500 حرف)")
     args = parser.parse_args()
+    if args.action != "stage" and args.notes:
+        parser.error("الملاحظات تُرفق عند الاختبار الداخلي؛ الترقية تنسخها من ذلك الإصدار")
     if args.version < 42:
         parser.error("تخص إجراءات المراجعة الإصدار 42 فصاعدًا")
     if args.action != "stage" and (args.track != "internal" or args.release_status != "completed"):
@@ -161,6 +166,7 @@ def main():
         if operation == "unchanged":
             print(f"المسار يحمل الحزمة نفسها بالفعل. {PACKAGE} {code} SHA-256={digest}")
             return
+        notes = [{"language": "ar", "text": args.notes.strip()[:500]}] if args.notes.strip() else None
         if operation == "upload":
             endpoint = edit.url.replace("/androidpublisher/v3/", "/upload/androidpublisher/v3/") + "/bundles?uploadType=media"
             with args.aab.open("rb") as stream:
@@ -171,9 +177,13 @@ def main():
                 raise ValueError("لم تطابق استجابة Google رقم البناء وبصمته")
             target = args.track
             release = {"name": code, "versionCodes": [code], "status": "completed"}
+            if notes:
+                release["releaseNotes"] = notes
         elif operation == "assign":
             target = args.track
             release = {"name": code, "versionCodes": [code], "status": "completed"}
+            if notes:
+                release["releaseNotes"] = notes
         else:
             target = "production"
             internal = current_single_release(tracks["internal"])

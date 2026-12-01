@@ -41,6 +41,10 @@ on:
         description: "بصمة حزمة الإصدار (42 فصاعدًا)، مطلوبة عند بدء الاختبار الداخلي وترقية الحزمة المختبرة"
         required: false
         type: string
+      release_notes:
+        description: "ملاحظات «ما الجديد» بالعربية تُرفق بإصدار مسار الاختبار ثم تُنسخ عند الترقية (حتى 500 حرف)"
+        required: false
+        type: string
   push:
     branches: [main]
     paths:
@@ -259,6 +263,7 @@ jobs:
           # يتجدد هذا الفهرس تلقائيًا في main بعد دمج ملفات الإصدار.
           # أدوات الإصدار وسير العمل لا تدخل الحزمة، والحزمة نفسها مثبّتة ببصمتها أدناه.
           git diff --quiet "$source" HEAD -- . ':(exclude)docs/PROJECT_INDEX.md' ':(exclude).github/workflows' \
+            ':(exclude).github/scripts' \
             ':(exclude)tools/play_review_release.py' ':(exclude)tools/test_play_review_release.py' ':(exclude)tools/play_publish.py' || {
             echo "تختلف ملفات المصدر عن الإصدار الحالي؛ أعد بناء verify"; exit 1;
           }
@@ -289,7 +294,11 @@ jobs:
           cred=$(mktemp "$RUNNER_TEMP/minbar-play.XXXXXX")
           trap 'rm -f "$cred"' EXIT
           printf '%s' "$SA" > "$cred"
-          python3 tools/play_review_release.py stage --version "$CODE" --aab "${bundles[0]}" --sa "$cred" --track "$STAGE_TRACK" --release-status "$RELEASE_STATUS"
+          notes=()
+          if [ -n "${{ inputs.release_notes }}" ]; then
+            notes=(--notes "${{ inputs.release_notes }}")
+          fi
+          python3 tools/play_review_release.py stage --version "$CODE" --aab "${bundles[0]}" --sa "$cred" --track "$STAGE_TRACK" --release-status "$RELEASE_STATUS" "${notes[@]}"
 
   promote-reviewed:
     needs: gate

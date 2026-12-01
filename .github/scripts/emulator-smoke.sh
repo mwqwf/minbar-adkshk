@@ -12,14 +12,23 @@ PKG=$(adb shell pm list packages | tr -d '\r' | grep -oE 'com\.ali\.menbaradkshk
 [ -n "$PKG" ] || { echo '⛔ لم تُثبَّت الحزمة'; exit 1; }
 echo "الحزمة: $PKG"
 
-adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
-adb logcat -c
+SDK=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
+echo "مستوى واجهة أندرويد: $SDK"
+if [ "${SDK:-0}" -ge 33 ]; then
+  adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
+fi
+adb logcat -c || true
 adb shell am start -n "$PKG/com.ali.menbaradkshk.MainActivity"
-sleep 45
+# على الواجهات الأقدم يطول التجميع الأوّل (dexopt)، وعمود topResumedActivity غير موجود.
+if [ "${SDK:-0}" -le 30 ]; then
+  sleep 70
+else
+  sleep 45
+fi
 
-adb logcat -d > logcat.txt
+adb logcat -d > logcat.txt || true
 adb exec-out screencap -p > screen.png || true
-FG=$(adb shell dumpsys activity activities | tr -d '\r' | grep -m1 topResumedActivity || true)
+FG=$(adb shell dumpsys activity activities | tr -d '\r' | grep -m1 -E 'topResumedActivity|mResumedActivity' || true)
 echo "المقدّمة: $FG"
 
 if grep -q "FATAL EXCEPTION" logcat.txt; then
@@ -29,8 +38,8 @@ if grep -q "ANR in $PKG" logcat.txt; then
   echo '⛔ تجمّد (ANR) في تطبيقنا:'; grep -A10 "ANR in $PKG" logcat.txt | head -15; exit 1
 fi
 case "$FG" in
-  *"$PKG"*) echo "✅ أقلع وبقي في المقدّمة ٤٥ ثانية بلا انهيارٍ ولا تجمّد." ;;
-  *) echo "⛔ التطبيق ليس في المقدّمة بعد ٤٥ ثانية"; exit 1 ;;
+  *"$PKG"*) echo "✅ أقلع وبقي في المقدّمة بلا انهيارٍ ولا تجمّد." ;;
+  *) echo "⛔ التطبيق ليس في المقدّمة بعد مهلة الإقلاع"; exit 1 ;;
 esac
 
 adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk

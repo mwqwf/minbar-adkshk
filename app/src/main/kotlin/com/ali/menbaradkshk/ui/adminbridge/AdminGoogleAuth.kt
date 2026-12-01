@@ -9,6 +9,14 @@ internal const val ADMIN_SIGNIN_CONNECT_TIMEOUT_MS = 15_000
 internal const val ADMIN_SIGNIN_READ_TIMEOUT_MS = 20_000
 internal const val ADMIN_SIGNIN_ATTEMPTS = 3
 
+internal val ADMIN_GOOGLE_WEB_CLIENT_ID_PATTERN =
+    Regex("[0-9]+-[A-Za-z0-9_-]+\\.apps\\.googleusercontent\\.com")
+
+/** فارغ أو غير صالح ⇒ الزر يُعطل أو يصمت كما في 2.9.0. بناء الإصدار يجب ألا يصل إلى هنا. */
+internal fun isAdminGoogleWebClientIdConfigured(id: String): Boolean =
+    id.isNotBlank() && ADMIN_GOOGLE_WEB_CLIENT_ID_PATTERN.matches(id.trim())
+
+
 internal fun adminSignInBackoffMs(attempt: Int): Long =
     400L * (1L shl attempt.coerceIn(0, 4))
 

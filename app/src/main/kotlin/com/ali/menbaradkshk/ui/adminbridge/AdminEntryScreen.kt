@@ -286,7 +286,7 @@ internal fun AdminEntryScreen(
                 onCodeChange = { code = it },
                 onRedeemClick = redeemClick@{
                     val input = code.trim()
-                    if (candidate == null) {
+                    if (candidate == null && !redeemWorksWithoutIdentity(input)) {
                         message = "اختر حساب Google أولاً ثم أدخل الرمز."
                         return@redeemClick
                     }
@@ -295,15 +295,17 @@ internal fun AdminEntryScreen(
                     message = null
                     scope.launch {
                         try {
-                            val token = if (input.matches(Regex("[0-9]{6}"))) {
+                            val token = if (isAdminApprovalPin(input)) {
+                                val identity = candidate
+                                    ?: throw IllegalStateException("approval pin requires identity")
                                 val result = AdminBridgeApi.send("POST", "/access/verify-code",
-                                    org.json.JSONObject().put("code", input), candidate).optString("result")
+                                    org.json.JSONObject().put("code", input), identity).optString("result")
                                 if (result !in setOf("ok", "already_authorized")) {
                                     message = if (result == "blocked") "هذا الحساب موقوف. راجع المالك."
                                     else "تعذّر اعتماد الرمز. تحقّق منه أو اطلب رمزًا جديدًا."
                                     return@launch
                                 }
-                                AdminBridgeApi.exchangeIdentity(candidate)
+                                AdminBridgeApi.exchangeIdentity(identity)
                             } else AdminBridgeApi.redeem(input, candidate)
                             persistToken(token)
                         } catch (cancel: CancellationException) {

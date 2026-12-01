@@ -226,6 +226,11 @@ internal fun verifiedAdminRole(role: String): AdminRole? = when (role) {
 internal fun normalizedAdminCode(code: String): String? =
     code.trim().uppercase(Locale.ROOT).takeIf { it.matches(Regex("[A-HJ-NP-Z2-9]{8}")) }
 
+/** رمز اعتماد من المالك (٦ أرقام) يلزم هوية Google؛ رمز الربط (٨ خانات) لا يلزمها. */
+internal fun isAdminApprovalPin(code: String): Boolean = code.trim().matches(Regex("[0-9]{6}"))
+
+internal fun redeemWorksWithoutIdentity(code: String): Boolean = normalizedAdminCode(code) != null
+
 internal class AdminBridgeFailure(
     val statusCode: Int,
     val errorCode: String? = null,
@@ -833,10 +838,12 @@ internal object AdminBridgeApi {
         token.length in 16..8192 && token.all { it in '!'..'~' }
     private fun validToken(token: String): Boolean = token.length <= 2048 && validBearer(token)
 
-    suspend fun redeem(code: String, identity: String): String = withContext(Dispatchers.IO) {
+    suspend fun redeem(code: String, identity: String? = null): String = withContext(Dispatchers.IO) {
         val payload = JSONObject().put("code", requireNotNull(normalizedAdminCode(code)))
             .put("device", "${Build.MANUFACTURER} ${Build.MODEL}".trim().take(80))
-        sendSignIn("POST", "/access/redeem", payload, identity).optString("token").takeIf(::validToken)
+        // رمز الربط يعمل بلا هوية (توافق 2.9.0). لا تُرسل ترويسة فارغة.
+        sendSignIn("POST", "/access/redeem", payload, identity?.takeIf { it.isNotBlank() })
+            .optString("token").takeIf(::validToken)
             ?: throw IOException("Invalid session response")
     }
 

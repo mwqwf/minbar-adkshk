@@ -195,6 +195,7 @@ jobs:
           grep -m1 'SHA256:' /tmp/minbar-signer.txt
           if grep -qi 'unsigned entries' /tmp/js.txt; then echo 'تحتوي الحزمة على ملفات غير موقعة'; exit 1; fi
           grep -qm1 'jar verified' /tmp/js.txt || { echo '⛔ الحزمة غير موقّعة — أوقف'; exit 1; }
+          python3 tools/check_google_web_client.py --aab "$AAB" || { echo '⛔ معرّف ويب Google غائب عن حزمة الإصدار'; exit 1; }
           n=$(grep -oE 'lib/[a-z0-9_-]+/' /tmp/list.txt | sort -u | wc -l)
           [ "$n" -ge 4 ] || { echo "⛔ المعالجات $n < 4 — توافق الأجهزة ناقص"; exit 1; }
           grep -q 'assets/catalog/snapshot.jz' /tmp/list.txt || { echo '⛔ لقطة الكتالوج غائبة — أول تشغيل بلا إنترنت سيخلو من المكتبة'; exit 1; }

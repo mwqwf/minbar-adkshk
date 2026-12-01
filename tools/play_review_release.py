@@ -125,10 +125,12 @@ def main():
     parser.add_argument("--aab", type=Path)
     parser.add_argument("--sha256")
     parser.add_argument("--track", default="internal", choices=STAGE_TRACKS)
+    # draft: يُحفظ الإصدار مسودّةً على مسار الاختبار بلا طرح، ويبقى إصدار المسار المكتمل كما هو.
+    parser.add_argument("--release-status", default="completed", choices=("completed", "draft"))
     args = parser.parse_args()
     if args.version != 42:
         parser.error("تخص إجراءات المراجعة هذه الإصدار 42")
-    if args.action != "stage" and args.track != "internal":
+    if args.action != "stage" and (args.track != "internal" or args.release_status != "completed"):
         parser.error("الترقية إلى الإنتاج وحدها؛ لا تقبل مسار اختبار")
     if args.action == "stage":
         if not args.aab or args.sha256:
@@ -145,6 +147,16 @@ def main():
         tracks = {t["track"]: t for t in edit.request("GET", edit.url + "/tracks").get("tracks", [])}
         if not {"internal", "production"} <= tracks.keys():
             raise ValueError("لم تعد Google المسارين الداخلي والإنتاجي")
+        draft = args.action == "stage" and args.release_status == "draft"
+        if draft:
+            mine = [r for r in tracks.get(args.track, {}).get("releases", [])
+                    if r.get("status") == "draft" and r.get("versionCodes") == [code]]
+            if mine:
+                existing = [b for b in bundles if str(b["versionCode"]) == code]
+                if len(existing) == 1 and validated_digest(existing[0].get("sha256")) == digest:
+                    print(f"المسودّة نفسها موجودة على {args.track}. {PACKAGE} {code} SHA-256={digest}")
+                    return
+                raise ValueError("على المسار مسودّة بالرقم نفسه وبصمة مختلفة")
         operation = candidate_operation(args.action, args.version, digest, bundles, tracks, args.track)
         if operation == "unchanged":
             print(f"المسار يحمل الحزمة نفسها بالفعل. {PACKAGE} {code} SHA-256={digest}")
@@ -166,7 +178,12 @@ def main():
             target = "production"
             internal = current_single_release(tracks["internal"])
             release = {key: internal[key] for key in ("name", "releaseNotes", "versionCodes", "status") if key in internal}
-        body = json.dumps({"track": target, "releases": [release]}).encode()
+        releases = [release]
+        if draft and target != "production":
+            release["status"] = "draft"
+            kept = current_single_release(tracks[target])
+            releases = ([kept] if kept else []) + [release]
+        body = json.dumps({"track": target, "releases": releases}).encode()
         edit.request("PUT", f"{edit.url}/tracks/{target}", body)
         if target != "production":
             try:
@@ -175,7 +192,7 @@ def main():
             except urllib.error.HTTPError as error:
                 print(f"تعذرت قراءة مختبري {target}: HTTP {error.code}")
         edit.commit()
-        print(f"تأكد حفظ المسار {target}. {PACKAGE} {code} SHA-256={digest}")
+        print(f"تأكد حفظ المسار {target} ({release['status']}). {PACKAGE} {code} SHA-256={digest}")
 
 
 if __name__ == "__main__":

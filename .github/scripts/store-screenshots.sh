@@ -258,8 +258,16 @@ def cmd(argv):
         sys.exit(0 if ok else 3)
     if c == "prepare-player":
         # انتظر النص وأزرار النسخ/المشاركة، ثم أوقف التشغيل كي لا يقفز الزمن.
+        # عنوان القسم وحده لا يكفي: الدرس الفارغ يعرض «النص المشروح» فوق
+        # «لا يوجد نص مشروح لهذا الدرس بعد.»
+        if visible("لا يوجد نص مشروح"):
+            print("empty annotated text placeholder")
+            sys.exit(2)
         if not wait_label("النص المشروح", 20):
             print("no annotated text")
+            sys.exit(2)
+        if visible("لا يوجد نص مشروح"):
+            print("empty annotated text placeholder")
             sys.exit(2)
         if not (wait_label("نسخ النص المشروح", 12) or wait_label("مشاركة النص المشروح", 4)):
             print("no copy/share actions")
@@ -267,6 +275,41 @@ def cmd(argv):
         subprocess.run(["adb", "shell", "input", "keyevent", "127"], check=False)  # MEDIA_PAUSE
         time.sleep(0.8)
         sys.exit(0)
+    if c == "open-annotated-player":
+        # من الرئيسية: جرّب عدّة دروس ظاهرة (مع تمرير) حتى يظهر نص مشروح للنسخ/المشاركة.
+        tap_label("الرئيسية", tab_bar=True)
+        time.sleep(1.5)
+        dismiss_overlays()
+        tried = set()
+        for round_i in range(4):
+            titles = list_public_titles()
+            titles.sort(key=lambda n: (-len(n["text"]), abs(n["cy"] - 900)))
+            for n in titles:
+                key = n["text"]
+                if key in tried or len(key) < 6:
+                    continue
+                tried.add(key)
+                print("try lesson", key, n["cx"], n["cy"])
+                adb("shell", "input", "tap", str(n["cx"]), str(n["cy"]))
+                time.sleep(5)
+                dismiss_overlays()
+                if visible("لا يوجد نص مشروح"):
+                    print("no transcript, back")
+                    adb("shell", "input", "keyevent", "4")
+                    time.sleep(1.2)
+                    continue
+                if visible("نسخ النص المشروح") or visible("مشاركة النص المشروح"):
+                    subprocess.run(["adb", "shell", "input", "keyevent", "127"], check=False)
+                    time.sleep(0.8)
+                    print("annotated player ready")
+                    sys.exit(0)
+                adb("shell", "input", "keyevent", "4")
+                time.sleep(1.2)
+            # اكشف بطاقات أسفل الشاشة
+            adb("shell", "input", "swipe", "540", "1400", "540", "500", "300")
+            time.sleep(1.2)
+        print("no annotated lesson found")
+        sys.exit(2)
     if c == "assert-public":
         items = nodes()
         hits = [n for n in items if forbidden_hit(n)]
@@ -286,12 +329,93 @@ def cmd(argv):
         if not titles:
             print("no lesson titles")
             sys.exit(2)
-        # فضّل عنواناً طويلاً في منتصف الشاشة (بطاقات المختارات)
-        titles.sort(key=lambda n: (-min(n["h"], 400), abs(n["cy"] - 900)))
+        # فضّل عنواناً طويلاً في منتصف الشاشة (بطاقات المختارات أو صفوف القائمة)
+        titles.sort(key=lambda n: (-len(n["text"]), -min(n["h"], 400), abs(n["cy"] - 900)))
         n = titles[0]
         print("lesson", n["text"], n["cx"], n["cy"])
         adb("shell", "input", "tap", str(n["cx"]), str(n["cy"]))
         sys.exit(0)
+    if c == "open-lesson-list":
+        # من تبويب المكتبة إلى قسم ففرع تظهر فيه صفوف دروس بعناوين كاملة.
+        if not tap_label("المكتبة", tab_bar=True):
+            print("no library tab")
+            sys.exit(2)
+        time.sleep(2)
+        dismiss_overlays()
+        cats = ("الفقه", "التزكية", "العقيدة", "الحديث", "التفسير", "السيرة", "اللغة", "الفتاوى")
+        opened = False
+        for cat in cats:
+            if visible(cat):
+                if tap_label(cat):
+                    opened = True
+                    print("opened category", cat)
+                    break
+        if not opened:
+            print("no known category")
+            sys.exit(2)
+        time.sleep(2.5)
+        dismiss_overlays()
+        skip = set(TAB_LABELS) | {
+            "الإعدادات", "البحث", "التنزيلات", "منبر ادكصهك",
+            "تحميل القسم", "تحميل القسم كاملاً", "شهادة الإتمام",
+            "أتممت السلسلة ✓",
+        } | set(cats)
+        # لا ننقر جرس المتابعة
+        subs = []
+        for n in nodes():
+            if forbidden_hit(n):
+                continue
+            t = n["text"]
+            if not t or t in skip:
+                continue
+            if "متابعة" in t or t.startswith("اضغط") or t.isdigit():
+                continue
+            if n["y1"] > 1700 or n["y1"] < 140:
+                continue
+            if n["h"] < 28 or len(t) < 3:
+                continue
+            if n["desc"] in ("متابعة القسم", "إلغاء متابعة القسم", "شهادة الإتمام"):
+                continue
+            subs.append(n)
+        if not subs:
+            print("no subcategories")
+            sys.exit(2)
+        subs.sort(key=lambda n: (-len(n["text"]), abs(n["cy"] - 800)))
+        s = subs[0]
+        print("subcategory", s["text"], s["cx"], s["cy"])
+        adb("shell", "input", "tap", str(s["cx"]), str(s["cy"]))
+        time.sleep(3)
+        dismiss_overlays()
+        # نجاح: زر تشغيل أو عنوان درس ظاهر
+        items = nodes()
+        if visible("تشغيل", items) or any(
+            n["text"] and len(n["text"]) >= 8 and n["y1"] < 1700 and n["text"] not in skip
+            for n in items
+        ):
+            print("lesson list ready")
+            sys.exit(0)
+        print("lesson list not ready")
+        sys.exit(2)
+    if c == "open-appearance":
+        if not tap_label("الرئيسية", tab_bar=True):
+            tap_label("الرئيسية")
+        time.sleep(1.5)
+        if not tap_label("الإعدادات"):
+            print("no settings button")
+            sys.exit(2)
+        time.sleep(1.2)
+        if not wait_label("المظهر وحجم النص والحركة", 8):
+            print("settings drawer missing appearance")
+            sys.exit(2)
+        if not tap_label("المظهر وحجم النص والحركة"):
+            print("could not open appearance")
+            sys.exit(2)
+        time.sleep(1)
+        if wait_label("فاتح", 6) and (visible("داكن") or visible("اتّباع النظام")):
+            print("appearance dialog ready")
+            sys.exit(0)
+        print("appearance dialog not ready")
+        sys.exit(2)
     print("unknown", c)
     sys.exit(1)
 
@@ -327,82 +451,78 @@ sleep 1
 dump_texts > "$OUT/ui-home.txt" || true
 shot phone-01-home
 
-tap "المكتبة" || true
-sleep 3
-dismiss
-waitl "المكتبة" 20 || true
-shot phone-02-library
-
-# مشغّل بدرس عام: من الرئيسية
-tap "الرئيسية" || true
-sleep 3
-dismiss
-python3 "$PY" tap-lesson || tap "مختارات المنبر ⭐" || true
-sleep 6
-dismiss
-if ! python3 "$PY" prepare-player; then
-  # درس بلا نص ظاهر: عد للرئيسية وجرّب درساً آخر
-  adb shell input keyevent 4 || true
-  sleep 1
-  tap "الرئيسية" || true
-  sleep 2
-  python3 "$PY" tap-lesson || true
-  sleep 6
-  dismiss
-  python3 "$PY" prepare-player || { dump_texts > "$OUT/ui-after-lesson.txt" || true; echo "player transcript not ready"; }
-fi
-shot phone-03-player
-
-# المصحف
-# الرجوع أولاً إن كنّا في المشغّل
-adb shell input keyevent 4 || true
-sleep 1
-tap "المصحف" || true
-sleep 4
-dismiss
-waitl "المصحف" 20 || true
-shot phone-04-mushaf
-
-# الأذكار
-tap "الأذكار" || true
-sleep 3
-dismiss
-waitl "الأذكار" 20 || true
-shot phone-05-azkar
-
-# شاشة عامّة نظيفة بلا مدخل إدارة (قسم من المكتبة لا الإعدادات)
-# لا رجوع بالنظام هنا: يرجع إلى المصحف السابق. نختار تبويب المكتبة من الشريط.
 python3 "$PY" tap-tab "المكتبة" || tap "المكتبة" || true
 sleep 3
 dismiss
-if ! python3 "$PY" wait "العقيدة" 15; then
-  python3 "$PY" tap-tab "الرئيسية" || true
-  sleep 2
+waitl "المكتبة" 20 || true
+python3 "$PY" assert-public || { dump_texts > "$OUT/ui-phone-02.txt" || true; echo "forbidden on phone-02"; }
+shot phone-02-library
+
+# قائمة دروس بعناوين كاملة ملتفّة (من قسم فرعي في المكتبة)
+if ! python3 "$PY" open-lesson-list; then
+  dump_texts > "$OUT/ui-lesson-list-fail.txt" || true
+  echo "open-lesson-list failed; retry via العقيدة"
   python3 "$PY" tap-tab "المكتبة" || true
+  sleep 2
+  tap "العقيدة" || true
   sleep 3
+  python3 "$PY" open-lesson-list || true
 fi
-python3 "$PY" wait "العقيدة" 15 || true
-tap "العقيدة" || true
+python3 "$PY" assert-public || { dump_texts > "$OUT/ui-phone-03.txt" || true; echo "forbidden on phone-03"; }
+dump_texts > "$OUT/ui-phone-03-lesson-list.txt" || true
+shot phone-03-lesson-list
+
+# إعادة إقلاع بعد قائمة الدروس: المشغّل المصغّر يحجب شريط التبويبات.
+# المشغّل يُفتح من الرئيسية حتى نجد درساً فيه نص مشروح للنسخ/المشاركة.
+launch
+waitl "الرئيسية" 40 || true
+dismiss
+if ! python3 "$PY" open-annotated-player; then
+  dump_texts > "$OUT/ui-after-lesson.txt" || true
+  echo "player transcript not ready"
+fi
+python3 "$PY" assert-public || true
+dump_texts > "$OUT/ui-phone-04-player.txt" || true
+shot phone-04-player
+
+# المصحف — إقلاع نظيف بلا مشغّل مصغّر يغطي التبويبات
+launch
+waitl "الرئيسية" 30 || true
+python3 "$PY" tap-tab "المصحف" || tap "المصحف" || true
+sleep 4
+dismiss
+waitl "المصحف" 20 || true
+shot phone-05-mushaf
+
+# الأذكار
+python3 "$PY" tap-tab "الأذكار" || tap "الأذكار" || true
 sleep 3
 dismiss
-python3 "$PY" wait "العقيدة" 10 || true
-python3 "$PY" assert-public || { dump_texts > "$OUT/ui-phone-06.txt" || true; echo "forbidden on phone-06"; }
-shot phone-06-library-section
+waitl "الأذكار" 20 || true
+shot phone-06-azkar
 
-# --- الوضع الداكن: الرئيسية ---
+# حوار المظهر العام (فاتح/داكن/حجم النص) — إقلاع نظيف ثم درج الإعدادات
+launch
+waitl "الرئيسية" 30 || true
+dismiss
+if ! python3 "$PY" open-appearance; then
+  dump_texts > "$OUT/ui-appearance-fail.txt" || true
+  echo "appearance dialog failed"
+fi
+# لا assert-public هنا: درج الإعدادات يبقى في شجرة الوصول وفيه بلاط المشرف
+# ولو غطّاه الحوار. الفحص البصري للصورة هو الحكم.
+dump_texts > "$OUT/ui-phone-07-appearance.txt" || true
+shot phone-07-settings-appearance
+
+# --- لقطة واحدة في الوضع الداكن: الرئيسية ---
 adb shell am force-stop "$PKG" || true
 sleep 1
 write_prefs dark
 launch
 waitl "الرئيسية" 40 || true
 dismiss
-shot phone-07-home-dark
-
-# المصحف أو الأذكار في الوضع الداكن إن أمكن (لقطة ثامنة)
-tap "الأذكار" || true
-sleep 3
-dismiss
-shot phone-08-azkar-dark
+python3 "$PY" assert-public || { dump_texts > "$OUT/ui-phone-08.txt" || true; echo "forbidden on phone-08"; }
+shot phone-08-home-dark
 
 # فهرس اللقطات
 python3 - << 'PY'

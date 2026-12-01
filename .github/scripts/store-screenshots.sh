@@ -112,14 +112,26 @@ def forbidden_hit(n):
     blob = n["text"] + " " + n["desc"]
     return any(f in blob for f in FORBIDDEN)
 
-def tap_label(label, require_clickable=False):
+TAB_LABELS = ("الرئيسية", "المكتبة", "المصحف", "الأذكار")
+
+def tap_label(label, require_clickable=False, tab_bar=False):
     items = nodes()
+    # أزرار الشريط السفلي فقط: بطاقة «المكتبة» في الرئيسية ليست التبويب.
+    if tab_bar or label in TAB_LABELS:
+        tabs = [n for n in items if n["text"] == label and n["y1"] >= 1500]
+        if tabs:
+            n = tabs[0]
+            adb("shell", "input", "tap", str(n["cx"]), str(n["cy"]))
+            print(f"tapped tab {label!r} at {n['cx']},{n['cy']}")
+            return True
+        if tab_bar:
+            print(f"NOT FOUND TAB: {label!r}")
+            return False
     for n in items:
         if forbidden_hit(n):
             continue
         if label == n["text"] or label == n["desc"] or label in n["text"] or label in n["desc"]:
             if require_clickable and not n["clickable"]:
-                # still tap center of the node; parent may be the clickable
                 pass
             adb("shell", "input", "tap", str(n["cx"]), str(n["cy"]))
             print(f"tapped {label!r} at {n['cx']},{n['cy']} text={n['text']!r} desc={n['desc']!r}")
@@ -231,6 +243,9 @@ def cmd(argv):
     c = argv[1]
     if c == "tap":
         ok = tap_label(argv[2])
+        sys.exit(0 if ok else 2)
+    if c == "tap-tab":
+        ok = tap_label(argv[2], tab_bar=True)
         sys.exit(0 if ok else 2)
     if c == "wait":
         ok = wait_label(argv[2], int(argv[3]) if len(argv) > 3 else 25)
@@ -356,15 +371,21 @@ waitl "الأذكار" 20 || true
 shot phone-05-azkar
 
 # شاشة عامّة نظيفة بلا مدخل إدارة (قسم من المكتبة لا الإعدادات)
-adb shell input keyevent 4 || true
-sleep 1
-tap "المكتبة" || true
+# لا رجوع بالنظام هنا: يرجع إلى المصحف السابق. نختار تبويب المكتبة من الشريط.
+python3 "$PY" tap-tab "المكتبة" || tap "المكتبة" || true
 sleep 3
 dismiss
-waitl "المكتبة" 20 || true
-tap "العقيدة" || tap "الفقه الإسلامي وأصوله" || tap "السيرة" || true
+if ! python3 "$PY" wait "العقيدة" 15; then
+  python3 "$PY" tap-tab "الرئيسية" || true
+  sleep 2
+  python3 "$PY" tap-tab "المكتبة" || true
+  sleep 3
+fi
+python3 "$PY" wait "العقيدة" 15 || true
+tap "العقيدة" || true
 sleep 3
 dismiss
+python3 "$PY" wait "العقيدة" 10 || true
 python3 "$PY" assert-public || { dump_texts > "$OUT/ui-phone-06.txt" || true; echo "forbidden on phone-06"; }
 shot phone-06-library-section
 

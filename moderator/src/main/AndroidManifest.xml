@@ -11,7 +11,10 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- مواصلة رفع الدروس بعد مغادرة الشاشة أو إغلاق التطبيق -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- ⛔ لا FOREGROUND_SERVICE_DATA_SYNC (أُزيل في 2.10.1): يطالب Play بإقرار
+         خدمة أماميّة. الرفع على 14+ وظيفةُ نقل بمبادرة المستخدم، وعلى 7–13
+         خدمة WorkManager الأماميّة بلا نوع (يكفيها FOREGROUND_SERVICE أعلاه). -->
+    <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS" />
     <!-- ⛔ أذونات المكالمات أُزيلت مع إلغائها (2026-09-12): لا
          FOREGROUND_SERVICE_MICROPHONE ولا MODIFY_AUDIO_SETTINGS ولا
          USE_FULL_SCREEN_INTENT — والأخير خاصّةً يطالب Play بإقرارٍ لتطبيقات
@@ -74,11 +77,12 @@
             android:theme="@style/Theme.AppCompat.DayNight"
             tools:replace="android:theme,android:exported" />
 
-        <!-- رفع الدروس يستمرّ في الخلفية عبر WorkManager. -->
+        <!-- رفع الدروس على أندرويد 14+: وظيفة نقل بيانات بمبادرة المستخدم. -->
         <service
-            android:name="androidx.work.impl.foreground.SystemForegroundService"
-            android:foregroundServiceType="dataSync"
-            tools:node="merge" />
+            android:name="com.ali.ishaqiyin_admin.data.LessonUploadJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            tools:targetApi="34" />
 
     </application>
 

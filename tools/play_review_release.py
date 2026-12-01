@@ -128,8 +128,8 @@ def main():
     # draft: يُحفظ الإصدار مسودّةً على مسار الاختبار بلا طرح، ويبقى إصدار المسار المكتمل كما هو.
     parser.add_argument("--release-status", default="completed", choices=("completed", "draft"))
     args = parser.parse_args()
-    if args.version != 42:
-        parser.error("تخص إجراءات المراجعة هذه الإصدار 42")
+    if args.version < 42:
+        parser.error("تخص إجراءات المراجعة الإصدار 42 فصاعدًا")
     if args.action != "stage" and (args.track != "internal" or args.release_status != "completed"):
         parser.error("الترقية إلى الإنتاج وحدها؛ لا تقبل مسار اختبار")
     if args.action == "stage":

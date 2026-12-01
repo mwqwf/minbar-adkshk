@@ -203,6 +203,12 @@ class ReviewCommandTest(unittest.TestCase):
         state["alpha"] = update
         self.invoke("stage", [BUNDLE], state, [("DELETE", EDIT, {})], ["--track", "alpha", "--release-status", "draft"])
 
+    def test_versions_before_42_are_rejected(self):
+        args = ["play_review_release.py", "stage", "--version", "41", "--sa", "fixture", "--aab", "x.aab"]
+        with mock.patch.object(sys, "argv", args), contextlib.redirect_stderr(io.StringIO()), \
+             mock.patch.object(review.PlayEdit, "request", side_effect=AssertionError("لا اتصال")), self.assertRaises(SystemExit):
+            review.main()
+
     def test_draft_option_is_rejected_for_promote(self):
         args = ["play_review_release.py", "promote", "--version", str(CODE), "--sa", "fixture",
                 "--sha256", DIGEST, "--release-status", "draft"]

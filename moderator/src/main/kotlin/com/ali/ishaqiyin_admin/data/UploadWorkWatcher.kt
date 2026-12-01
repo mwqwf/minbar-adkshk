@@ -9,7 +9,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -41,15 +44,44 @@ data class UploadWorkState(
  */
 object UploadWorkWatcher {
     private val _state = MutableStateFlow(UploadWorkState())
-    val state: StateFlow<UploadWorkState> = _state
+
+    /** حالة وظيفة النقل بمبادرة المستخدم (أندرويد 14+) كما يراها JobScheduler. */
+    private val _job = MutableStateFlow<WorkInfo.State?>(null)
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /**
+     * ما تراه الواجهة: وظيفة النقل حين تعمل (أو تنتظر ولا عقدة WorkManager حيّة)
+     * تمثّل الطابور — بلاها تقول الواجهة «⚠️ متوقّف» فوق رفعٍ يجري فعلاً.
+     */
+    val state: StateFlow<UploadWorkState> = combine(_state, _job) { wm, job ->
+        when {
+            job == WorkInfo.State.RUNNING -> UploadWorkState(job, 0L, loaded = true)
+            job != null && wm.state == null -> UploadWorkState(job, 0L, loaded = true)
+            else -> wm
+        }
+    }.stateIn(scope, SharingStarted.Eagerly, UploadWorkState())
+
+    /** يُنادى عند جدولة الوظيفة وبدئها وانتهائها. */
+    fun refreshJob(context: Context) {
+        _job.value = LessonUploadJobs.currentState(context.applicationContext)
+    }
 
     private var started = false
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     fun start(context: Context) {
         if (started) return
         started = true
         val manager = WorkManager.getInstance(context.applicationContext)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            // مصالحة دوريّة بطيئة: إيقاف المستخدم من «مدير المهامّ» لا يمرّ بنا.
+            scope.launch {
+                while (isActive) {
+                    refreshJob(context)
+                    delay(15_000)
+                }
+            }
+        }
         scope.launch {
             // ⚠️ `runCatching` لمرّة واحدة كانت تجعل المراقب يموت صامتاً عند
             // أوّل استثناء من التدفّق و`started` يبقى `true` — فتتجمّد الحالة
@@ -77,5 +109,5 @@ object UploadWorkWatcher {
     }
 
     /** هل يجري الآن عمل رفع فعليّ؟ (يمنع إيقاظاً يقاطع رفعاً قائماً). */
-    fun isRunning(): Boolean = _state.value.state == WorkInfo.State.RUNNING
+    fun isRunning(): Boolean = state.value.state == WorkInfo.State.RUNNING
 }

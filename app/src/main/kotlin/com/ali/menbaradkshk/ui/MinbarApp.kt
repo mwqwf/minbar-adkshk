@@ -445,6 +445,14 @@ fun MinbarApp(vm: AppViewModel, requestNotifications: () -> Unit) {
                                     Icon(Icons.Filled.Menu, "الإعدادات")
                                 }
                             }
+                            // المكتبة والأذكار تبويبان جذريّان: السحب من الحافة
+                            // يفتح الدرج فيهما، فيجب أن يظهر الزر نفسه في الشريط
+                            // حتى يهتدي إليه TalkBack والمستخدم بلا إيماءة خفيّة.
+                            Route.Library, Route.Adhkar -> {
+                                IconButton(onClick = vm::openSettings) {
+                                    Icon(Icons.Filled.Menu, "الإعدادات")
+                                }
+                            }
                             else -> Unit
                         }
                     },

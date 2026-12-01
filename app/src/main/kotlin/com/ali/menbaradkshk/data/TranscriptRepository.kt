@@ -264,6 +264,15 @@ class TranscriptRepository private constructor(context: Context) {
      */
     fun imageModel(url: String): Any = imageFile(url).takeIf { it.isFile } ?: url
 
+    /** ملف صفحة الكتاب المنزّل، إن وُجد مكتملاً — للمشاركة بلا إعادة تنزيل. */
+    fun localPageFile(url: String): File? =
+        imageFile(url).takeIf { it.isFile && it.length() > 0L }
+
+    /** يضمن تنزيل صور الصفحات قبل مشاركتها. */
+    suspend fun ensurePageImages(transcript: LessonTranscript) {
+        withContext(Dispatchers.IO) { persistImages(transcript) }
+    }
+
     private fun imageFile(url: String): File = File(imagesDir, "${digest(url)}.img")
 
     /// ينزّل صور النصّ التي لم تُنزَّل بعد. كلُّ صورة على حدة: فشلُ واحدة لا يمنع البقيّة.

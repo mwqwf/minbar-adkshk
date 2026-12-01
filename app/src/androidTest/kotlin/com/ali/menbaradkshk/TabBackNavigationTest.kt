@@ -8,7 +8,9 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -42,16 +44,24 @@ class TabBackNavigationTest {
         return ActivityScenario.launch<MainActivity>(start)
     }
 
+    private fun appearsWithText(label: String): Boolean = runCatching {
+        compose.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty()
+    }.getOrDefault(false)
+
+    // محتوى الدرج يبقى في شجرة الدلالات بعد الإغلاق، فلا يكفي وجود النص.
+    private fun displayedWithText(label: String): Boolean = runCatching {
+        compose.onNodeWithText(label).isDisplayed()
+    }.getOrDefault(false)
+
     private fun dismissOptionalUpdate() {
-        if (compose.onAllNodesWithText("لاحقاً").fetchSemanticsNodes().isNotEmpty()) {
+        if (appearsWithText("لاحقاً")) {
             compose.onNodeWithText("لاحقاً").performClick()
+            compose.waitForIdle()
         }
     }
 
     private fun waitForTabs() {
-        compose.waitUntil(15_000) {
-            compose.onAllNodesWithText("المكتبة").fetchSemanticsNodes().isNotEmpty()
-        }
+        compose.waitUntil(15_000) { appearsWithText("المكتبة") }
         dismissOptionalUpdate()
     }
 
@@ -62,6 +72,11 @@ class TabBackNavigationTest {
     }
 
     private fun clickTab(label: String) {
+        compose.waitUntil(10_000) {
+            runCatching {
+                compose.onAllNodes(tab and hasText(label)).fetchSemanticsNodes().isNotEmpty()
+            }.getOrDefault(false)
+        }
         compose.onNode(tab and hasText(label)).performClick()
         compose.waitForIdle()
     }
@@ -111,13 +126,27 @@ class TabBackNavigationTest {
         }
     }
 
+    private fun waitForSettingsIcon() {
+        compose.waitUntil(15_000) {
+            runCatching {
+                compose.onAllNodesWithContentDescription("الإعدادات").fetchSemanticsNodes().isNotEmpty()
+            }.getOrDefault(false)
+        }
+    }
+
     @Test fun settingsBackClosesDrawerWithoutLeavingLibrary() {
         launch().use { scenario ->
             waitForTabs()
             clickTab("المكتبة")
+            compose.onNode(tab and hasText("المكتبة")).assertIsSelected()
+            waitForSettingsIcon()
             compose.onNodeWithContentDescription("الإعدادات").performClick()
             compose.waitForIdle()
+            // عنوان بند أعلى الدرج. المحتوى يبقى في الشجرة بعد الإغلاق،
+            // فنعتمد الظهور الفعلي لا مجرّد الوجود.
+            compose.waitUntil(10_000) { displayedWithText("المظهر وحجم النص والحركة") }
             pressBack(scenario)
+            compose.waitUntil(10_000) { !displayedWithText("المظهر وحجم النص والحركة") }
             compose.onNode(tab and hasText("المكتبة")).assertIsSelected()
             assertEquals(Lifecycle.State.RESUMED, scenario.state)
         }
@@ -145,9 +174,7 @@ class TabBackNavigationTest {
             data = Uri.parse("minbar://adhkar")
         }
         ActivityScenario.launch<MainActivity>(intent).use { scenario ->
-            compose.waitUntil(15_000) {
-                compose.onAllNodesWithText("الأذكار").fetchSemanticsNodes().isNotEmpty()
-            }
+            compose.waitUntil(15_000) { appearsWithText("الأذكار") }
             dismissOptionalUpdate()
             pressBack(scenario)
             compose.onNode(tab and hasText("الرئيسية")).assertIsSelected()
@@ -160,8 +187,7 @@ class TabBackNavigationTest {
             waitForTabs()
             clickTab("المكتبة")
             compose.waitUntil(20_000) {
-                compose.onAllNodesWithText("لا توجد أقسام.").fetchSemanticsNodes().isNotEmpty() ||
-                    compose.onAllNodesWithText("المكتبة").fetchSemanticsNodes().size >= 1
+                appearsWithText("لا توجد أقسام.") || appearsWithText("المكتبة")
             }
             val categoryNodes = compose.onAllNodesWithText("لا توجد أقسام.").fetchSemanticsNodes()
             if (categoryNodes.isNotEmpty()) {

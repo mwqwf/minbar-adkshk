@@ -21,6 +21,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -28,6 +30,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -47,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -59,6 +63,11 @@ import coil3.compose.AsyncImage
 import com.ali.menbaradkshk.data.Lesson
 import com.ali.menbaradkshk.data.LessonTranscript
 import com.ali.menbaradkshk.data.TranscriptRepository
+import com.ali.menbaradkshk.util.annotatedTextSharePayload
+import com.ali.menbaradkshk.util.copyAnnotatedText
+import com.ali.menbaradkshk.util.hasShareableAnnotatedText
+import com.ali.menbaradkshk.util.hasShareableExplainedPage
+import com.ali.menbaradkshk.util.startAnnotatedTextShare
 
 /**
  * 📖 «النص المشروح» في شاشة التشغيل: يعرض المتن/المقطع الأصلي الذي تشرحه
@@ -116,6 +125,11 @@ fun TranscriptSection(vm: AppViewModel, lesson: Lesson) {
         }
     }
 
+    val context = LocalContext.current
+    val currentTranscript = transcript
+    val canSharePage = currentTranscript != null && hasShareableExplainedPage(currentTranscript)
+    val canCopyText = currentTranscript != null && hasShareableAnnotatedText(currentTranscript)
+
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
@@ -129,6 +143,19 @@ fun TranscriptSection(vm: AppViewModel, lesson: Lesson) {
         Spacer(Modifier.width(8.dp))
         Text("النص المشروح", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.weight(1f))
+        if (canSharePage && currentTranscript != null) {
+            TranscriptTextActions(
+                showCopy = canCopyText,
+                onCopy = {
+                    val payload = annotatedTextSharePayload(lesson, currentTranscript) ?: return@TranscriptTextActions
+                    copyAnnotatedText(context, payload, vm::showMessage)
+                },
+                onShare = {
+                    val pages = currentTranscript.imageUrls.mapNotNull { vm.transcripts.localPageFile(it) }
+                    startAnnotatedTextShare(context, lesson, currentTranscript, pages)
+                },
+            )
+        }
     }
 
     when {
@@ -181,15 +208,13 @@ fun TranscriptSection(vm: AppViewModel, lesson: Lesson) {
                         }
                         // النص كاملاً بلا نقر ولا «قراءة المزيد» — تمرير الصفحة
                         // الطبيعي يتكفّل بالطول (قرار المستخدم الصريح).
+                        // التحديد بالضغط المطوّل يفتح شريط النظام (نسخ/مشاركة
+                        // المحدَّد)، ونسخ النص كاملاً أو مشاركته من الزرّين أعلاه.
                         SelectionContainer {
                             Text(
                                 t.text,
                                 style = MaterialTheme.typography.bodyLarge,
                                 lineHeight = 30.sp,
-                                // التحديد اليدوي يبقى متاحاً لمن أراد جزءاً
-                                // بعينه، والضغطة المطوّلة تنسخ النصّ كلّه
-                                // بخطوة واحدة — وهي ما يريده أغلب الناس.
-                                modifier = Modifier.copyable(t.text),
                             )
                         }
                     }
@@ -285,6 +310,37 @@ fun TranscriptSection(vm: AppViewModel, lesson: Lesson) {
             modifier = Modifier.padding(vertical = 8.dp),
             style = MaterialTheme.typography.bodySmall,
         )
+    }
+}
+
+/**
+ * زرّا نسخ النص المشروح ومشاركته — يظهران فقط حين يكون المتن غير فارغ.
+ * هدف اللمس ٤٨dp، وتسميات TalkBack تسمّي الفعل كاملاً.
+ */
+@Composable
+internal fun TranscriptTextActions(
+    onCopy: () -> Unit,
+    onShare: () -> Unit,
+    modifier: Modifier = Modifier,
+    showCopy: Boolean = true,
+) {
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        if (showCopy) {
+            IconButton(onClick = onCopy) {
+                Icon(
+                    Icons.Filled.ContentCopy,
+                    contentDescription = "نسخ النص المشروح",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        IconButton(onClick = onShare) {
+            Icon(
+                Icons.Filled.Share,
+                contentDescription = "مشاركة النص المشروح",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

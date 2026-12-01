@@ -42,7 +42,7 @@ fun lessonShareLink(lesson: Lesson, startAtSeconds: Long? = null): String {
 
 /// سطر ختامي يعرّف بالتطبيق ويقود إلى صفحته في المتجر — كل مستدعٍ
 /// لـ`lessonShareText` يستفيد منه تلقائياً (المشاركة كانت بلا أي ذكر للتطبيق).
-private const val shareFooter =
+internal const val lessonShareFooter =
     "استمع إليه في تطبيق منبر ادكصهك\n" +
         "https://play.google.com/store/apps/details?id=com.ali.menbaradkshk"
 
@@ -60,7 +60,7 @@ fun lessonShareText(
     categoryName?.takeIf(String::isNotBlank)?.let { add("($it)") }
     add(lessonShareLink(lesson, startAtSeconds))
     momentLabel?.takeIf(String::isNotBlank)?.let { add(it) }
-    add(shareFooter)
+    add(lessonShareFooter)
 }.joinToString("\n")
 
 /**

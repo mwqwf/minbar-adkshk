@@ -30,7 +30,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 sealed interface Route {
-    // تبويبات الشريط السفلي الخمسة.
+    // تبويبات الشريط السفلي الأربعة («قوائمي» حُذف بأمر المالك؛ بيانات المستخدم محفوظة في المخزن).
     data object Home : Route
     data object Library : Route
     data object Adhkar : Route
@@ -988,14 +988,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun toggleFavorite(id: String) {
-        // نبضة `revision` من المخزن وحدها كافية: كلّ قارئي المفضّلة مفاتيحهم
-        // تتضمّنها. أمّا `refreshPersonalization` فلا صلة لها بالمفضّلة، وكانت
-        // تُعيد دمج المدد على القائمة كاملة وتُنشئ حالةً بهويّة جديدة — أي
-        // إعادة تركيب لكل شاشة تقرأ المحتوى عند كلّ نقرة قلب.
-        store.toggleFavorite(id)
-    }
-
     /// المتابعة محلّية بحتة منذ الاستقلال عن Firebase: لا اشتراك خادميّ يفشل
     /// بصمت — عامل الاستطلاع يصفّي جديد الأقسام بقائمة المتابعة على الجهاز،
     /// فما تُظهره الواجهة «متابَعاً» هو بعينه ما يصل إشعاره.
@@ -1254,35 +1246,4 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         super.onCleared()
     }
 
-    /**
-     * ♥ إزالة درس من المفضّلة **بضغطة واحدة ومعها مخرج ظاهر**.
-     *
-     * لماذا لا حوار؟ لأنّ القاعدة المكتوبة في هذا الملفّ نفسه (انظر
-     * [ActionMessage]): ما يُتراجَع عنه يُنفَّذ فوراً. وكانت النقرة الخاطئة
-     * على القلب في قائمة تُخفي الدرس من «المفضّلة» بلا أثر ولا طريق للرجوع.
-     */
-    fun removeFavoriteWithUndo(lessonId: String, title: String) {
-        val index = store.favoriteIds().indexOf(lessonId)
-        if (index < 0) return
-        store.toggleFavorite(lessonId)
-        showUndo("أُزيل «$title» من المفضّلة.") { restoreFavoriteAt(lessonId, index) }
-    }
-
-    /**
-     * ↩️ يعيد الدرس إلى **موضعه** في المفضّلة لا إلى رأسها.
-     *
-     * `toggleFavorite` تضيف في الرأس دائماً، فالتراجع كان ينقل الدرس من
-     * مكانه — وهذا ليس تراجعاً بل تغييرٌ ثانٍ. الحيلة: نعيده أوّلاً (فيصير في
-     * الرأس)، ثم نعيد من كان يسبقه إلى الرأس واحداً واحداً **بترتيب معكوس**،
-     * فينزل هو إلى موضعه بالضبط ويعود من قبله إلى ترتيبهم الأوّل.
-     */
-    private fun restoreFavoriteAt(lessonId: String, index: Int) {
-        if (store.isFavorite(lessonId)) return
-        val precedents = store.favoriteIds().take(index)
-        store.toggleFavorite(lessonId)
-        precedents.asReversed().forEach { id ->
-            store.toggleFavorite(id)
-            store.toggleFavorite(id)
-        }
-    }
 }

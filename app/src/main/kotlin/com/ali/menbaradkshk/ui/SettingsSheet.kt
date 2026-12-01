@@ -30,7 +30,6 @@ import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.DownloadForOffline
 import androidx.compose.material.icons.automirrored.filled.FactCheck
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.FolderShared
 import androidx.compose.material.icons.filled.Headphones
@@ -156,7 +155,6 @@ fun SettingsDrawerContent(vm: AppViewModel, requestNotifications: () -> Unit) {
             downloadsMap.values.sumOf { java.io.File(it).length().coerceAtLeast(0L) }
         }
     }
-    val favorites = remember(revision, content.lessons) { vm.content.favorites() }
     val continueList = remember(revision, content.lessons) { vm.content.continueListening() }
 
     // الموضوع المفتوح حالياً في ورقة فرعية: downloads / notifications / data.
@@ -402,17 +400,6 @@ fun SettingsDrawerContent(vm: AppViewModel, requestNotifications: () -> Unit) {
                         subtitle = "نزّل الجديد من متابعاتي تلقائياً عبر الواي فاي",
                         trailing = {
                             Switch(checked = smart, onCheckedChange = vm::setSmartDownloadEnabled)
-                        },
-                    )
-                }
-                item(key = "dl-favs") {
-                    SettingsTile(
-                        icon = Icons.Filled.Favorite,
-                        title = "تحميل المفضّلة كلها",
-                        subtitle = lessonsCountLabel(favorites.size),
-                        onClick = {
-                            if (favorites.isEmpty()) vm.showMessage("لا توجد دروس في المفضّلة بعد.")
-                            else vm.requestBulkDownload("المفضّلة", favorites)
                         },
                     )
                 }

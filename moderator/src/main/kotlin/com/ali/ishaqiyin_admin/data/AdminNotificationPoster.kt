@@ -41,6 +41,8 @@ object AdminNotificationPoster {
             PackageManager.PERMISSION_GRANTED
     }
 
+    // الإذن مفحوص في canPost() أدناه، وnotify ملفوفة بـrunCatching؛ فتنبيه lint هنا إيجابيّ كاذب.
+    @android.annotation.SuppressLint("MissingPermission")
     fun post(context: Context, title: String, body: String, id: Int, data: Map<String, String> = emptyMap()) {
         if (title.isEmpty() && body.isEmpty()) return
         if (!canPost(context)) return

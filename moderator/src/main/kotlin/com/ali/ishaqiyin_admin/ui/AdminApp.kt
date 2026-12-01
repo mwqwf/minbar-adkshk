@@ -67,6 +67,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.NavOptions
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.ali.ishaqiyin_admin.data.AdminNotificationService
 import com.ali.ishaqiyin_admin.data.AuthService
@@ -268,7 +269,9 @@ fun AdminApp(isOwner: Boolean) {
     val snackbar = remember { SnackbarHostState() }
     CompositionLocalProvider(LocalSnack provides { message -> scope.launch { snackbar.showSnackbar(message) }; Unit }) {
         Box(Modifier.fillMaxSize()) {
-            AdminNavHost(isOwner)
+            AdminUpdateGate(isOwner) {
+                AdminNavHost(isOwner)
+            }
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
         }
     }
@@ -277,6 +280,8 @@ fun AdminApp(isOwner: Boolean) {
 @Composable
 private fun AdminNavHost(isOwner: Boolean) {
     val nav: NavHostController = rememberNavController()
+    val currentRoute = nav.currentBackStackEntryAsState().value?.destination?.route
+    AdminLeaveGuard(atRoot = currentRoute == null || currentRoute == Routes.DASHBOARD)
     // نصّ وصل بالمشاركة الخارجية (بلا ملفات): يفتح اختيار الدرس مباشرة.
     val transcriptPayload by TranscriptIntake.payload.collectAsState()
     LaunchedEffect(transcriptPayload) {

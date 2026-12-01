@@ -1,5 +1,7 @@
 package com.ali.ishaqiyin_admin.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -521,4 +523,36 @@ fun HoldToConfirmButton(
             }
         }
     }
+}
+
+
+/**
+ * في جذر اللوحة: رجوع النظام لا يغلق فوراً، بل يسأل تأكيداً صريحاً.
+ * تسجيل الخروج مسارٌ مستقلّ يعيد إلى شاشة الدخول.
+ */
+@Composable
+fun AdminLeaveGuard(atRoot: Boolean) {
+    val activity = LocalActivity.current
+    var confirm by remember { mutableStateOf(false) }
+    BackHandler(enabled = atRoot) { confirm = true }
+    if (confirm) {
+        AdminLeaveConfirmDialog(
+            onConfirm = {
+                confirm = false
+                activity?.finish()
+            },
+            onDismiss = { confirm = false },
+        )
+    }
+}
+
+@Composable
+fun AdminLeaveConfirmDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("إغلاق لوحة الإدارة") },
+        text = { Text("هل تريد إغلاق لوحة الإدارة؟") },
+        confirmButton = { TextButton(onClick = onConfirm) { Text("إغلاق") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("البقاء") } },
+    )
 }

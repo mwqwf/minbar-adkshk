@@ -69,11 +69,16 @@ class ModeratorEntryTest {
             compose.onNodeWithContentDescription("الإعدادات").performClick()
             assertPublicMenus()
             compose.onNodeWithText("تسجيل الدخول كمشرف").performScrollTo().performClick()
-            compose.onNodeWithText("دخول المشرفين").assertExists()
             compose.waitUntil(15_000) {
-                compose.onAllNodesWithText("المتابعة بحساب Google").fetchSemanticsNodes().size == 1
+                compose.onAllNodesWithText("لوحة إدارة منبر ادكصهك").fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithText("لوحة إدارة منبر ادكصهك").assertExists()
+            compose.waitUntil(15_000) {
+                compose.onAllNodesWithText("تسجيل الدخول بـ Google").fetchSemanticsNodes().size == 1
             }
             compose.onNodeWithText("فتح لوحة الإدارة الكاملة").assertDoesNotExist()
+            compose.onNodeWithText("العودة إلى منبر").assertDoesNotExist()
+            compose.onNodeWithText("دخول الإدارة").assertDoesNotExist()
             compose.onNodeWithText("تأكيد الرمز").assertDoesNotExist()
         }
     }

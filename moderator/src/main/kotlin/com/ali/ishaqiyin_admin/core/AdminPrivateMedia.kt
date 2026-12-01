@@ -54,7 +54,7 @@ internal object AdminPrivateMedia {
         if (address != url(address) || account.isBlank() || AdminSession.accountKey() != account) {
             throw IOException("تغيّر حساب الإشراف أو عنوان المرفق.")
         }
-        val token = AdminSession.token?.takeIf { it.isNotBlank() } ?: throw IOException("انتهت جلسة الإشراف.")
+        val token = AdminSession.token?.takeIf { it.isNotBlank() } ?: throw IOException("انتهت جلسة الدخول. سجّل الخروج ثم ادخل بحساب Google مجدّداً.")
         return "Bearer $token"
     }
 

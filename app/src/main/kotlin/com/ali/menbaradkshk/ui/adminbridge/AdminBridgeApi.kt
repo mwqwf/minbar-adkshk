@@ -81,7 +81,9 @@ import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.net.ssl.HttpsURLConnection
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
@@ -834,13 +836,13 @@ internal object AdminBridgeApi {
     suspend fun redeem(code: String, identity: String): String = withContext(Dispatchers.IO) {
         val payload = JSONObject().put("code", requireNotNull(normalizedAdminCode(code)))
             .put("device", "${Build.MANUFACTURER} ${Build.MODEL}".trim().take(80))
-        send("POST", "/access/redeem", payload, identity).optString("token").takeIf(::validToken)
+        sendSignIn("POST", "/access/redeem", payload, identity).optString("token").takeIf(::validToken)
             ?: throw IOException("Invalid session response")
     }
 
     /** Integration seam only. Pass a verified provider token from approved OAuth configuration. */
     suspend fun exchangeIdentity(identityBearer: String): String =
-        send("POST", "/admin/session/exchange",
+        sendSignIn("POST", "/admin/session/exchange",
             JSONObject().put("device", "${Build.MANUFACTURER} ${Build.MODEL}".trim().take(80)),
             identityBearer).optString("token").takeIf(::validToken)
             ?: throw IOException("Invalid session response")
@@ -914,6 +916,31 @@ internal object AdminBridgeApi {
             } finally { conn.disconnect() }
         }
 
+    private suspend fun sendSignIn(
+        method: String,
+        path: String,
+        body: JSONObject? = null,
+        token: String? = null,
+    ): JSONObject {
+        var last: Exception? = null
+        repeat(ADMIN_SIGNIN_ATTEMPTS) { attempt ->
+            try {
+                return send(
+                    method, path, body, token,
+                    connectTimeoutMs = ADMIN_SIGNIN_CONNECT_TIMEOUT_MS,
+                    readTimeoutMs = ADMIN_SIGNIN_READ_TIMEOUT_MS,
+                )
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (error: Exception) {
+                last = error
+                if (!shouldRetryAdminSignIn(error) || attempt == ADMIN_SIGNIN_ATTEMPTS - 1) throw error
+            }
+            delay(adminSignInBackoffMs(attempt))
+        }
+        throw last ?: IOException("Admin sign-in failed")
+    }
+
     internal suspend fun send(
         method: String,
         path: String,
@@ -925,6 +952,8 @@ internal object AdminBridgeApi {
         requirePrivateJson: Boolean = false,
         acceptedStatuses: Set<Int>? = null,
         beforeOpen: () -> Unit = {},
+        connectTimeoutMs: Int = 8_000,
+        readTimeoutMs: Int = 10_000,
     ): JSONObject = withContext(Dispatchers.IO) {
         require(path.startsWith("/") && !path.startsWith("//") &&
             path.none { it.isISOControl() || it == '#' || it == '\\' })
@@ -936,8 +965,8 @@ internal object AdminBridgeApi {
         val connection = URL(ORIGIN + path).openConnection() as HttpsURLConnection
         try {
             connection.instanceFollowRedirects = false
-            connection.connectTimeout = 8_000
-            connection.readTimeout = 10_000
+            connection.connectTimeout = connectTimeoutMs
+            connection.readTimeout = readTimeoutMs
             connection.useCaches = false
             connection.requestMethod = method
             connection.setRequestProperty("Accept", "application/json")

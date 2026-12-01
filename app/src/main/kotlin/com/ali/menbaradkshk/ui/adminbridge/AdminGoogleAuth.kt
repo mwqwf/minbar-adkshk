@@ -1,6 +1,31 @@
 package com.ali.menbaradkshk.ui.adminbridge
 
+import java.io.IOException
 import java.util.Base64
+import kotlinx.coroutines.CancellationException
+import org.json.JSONException
+
+internal const val ADMIN_SIGNIN_CONNECT_TIMEOUT_MS = 15_000
+internal const val ADMIN_SIGNIN_READ_TIMEOUT_MS = 20_000
+internal const val ADMIN_SIGNIN_ATTEMPTS = 3
+
+internal fun adminSignInBackoffMs(attempt: Int): Long =
+    400L * (1L shl attempt.coerceIn(0, 4))
+
+internal fun shouldRetryAdminSignIn(error: Throwable): Boolean =
+    when (error) {
+        is CancellationException -> false
+        is AdminBridgeFailure -> error.statusCode == 429 || error.statusCode in 500..599
+        is IOException, is JSONException -> true
+        else -> false
+    }
+
+internal fun messageForAdminSignInHttpFailure(statusCode: Int): String = when (statusCode) {
+    400, 401, 403 -> "الرمز غير صالح أو انتهت صلاحيته."
+    429 -> "محاولات كثيرة. انتظر قليلًا ثم أعد المحاولة."
+    else -> messageForAdminGoogleResult(AdminGoogleResult.Retry)!!
+}
+
 
 private fun jsonStringField(body: String, key: String): String? {
     val match = Regex("\"" + Regex.escape(key) + "\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"").find(body)
@@ -82,7 +107,7 @@ internal fun classifyGoogleCredentialFailure(
 
 internal fun messageForAdminGoogleResult(result: AdminGoogleResult): String? = when (result) {
     is AdminGoogleResult.Issued -> null
-    AdminGoogleResult.Cancelled -> "أُلغي تسجيل الدخول."
+    AdminGoogleResult.Cancelled -> "أُلغي اختيار الحساب. لم يُرفض الحساب؛ يمكنك إعادة المحاولة متى شئت."
     AdminGoogleResult.NoAccount -> "لم يُعثر على حساب Google على هذا الجهاز."
     is AdminGoogleResult.NeedsApproval -> {
         val email = emailFromIdentityToken(result.identity)
@@ -93,7 +118,7 @@ internal fun messageForAdminGoogleResult(result: AdminGoogleResult): String? = w
         }
     }
     AdminGoogleResult.Unavailable -> "تعذّر استخدام Google في هذه النسخة أو على هذا الجهاز."
-    AdminGoogleResult.Retry -> "تعذّر الاتصال بخادم منبر. تحقق من الشبكة ثم أعد المحاولة."
+    AdminGoogleResult.Retry -> "تعذّر الاتصال بخادم منبر بسبب الشبكة أو بطئها. هذا ليس رفضاً للحساب. تحقق من الاتصال ثم أعد المحاولة."
     AdminGoogleResult.TokenRejected ->
         "رفض الخادم رمز Google. غالباً إعداد عميل OAuth أو بصمة التوقيع غير صحيحة."
     AdminGoogleResult.Blocked -> "هذا الحساب موقوف. راجع المالك."

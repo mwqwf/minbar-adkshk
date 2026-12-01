@@ -58,9 +58,13 @@ val canonicalAppLabel = "منبر ادكصهك"
 // Separate the .dev and Play-signed applications; no implicit publication or provisioning.
 fun adminGoogleWebClientId(buildType: String): String {
     val name = "MINBAR_ADMIN_GOOGLE_WEB_CLIENT_ID_" + buildType.uppercase(Locale.ROOT)
-    val id = providers.gradleProperty(name).orElse(providers.environmentVariable(name))
-        .orElse("502388954405-gak0aso996p37run9ohovjbinv31r3vk.apps.googleusercontent.com").get().trim()
-    require(id.isEmpty() || id.matches(Regex("[0-9]+-[A-Za-z0-9_-]+\\.apps\\.googleusercontent\\.com"))) {
+    val fallback = "502388954405-gak0aso996p37run9ohovjbinv31r3vk.apps.googleusercontent.com"
+    val provided = sequenceOf(
+        providers.gradleProperty(name).orNull,
+        providers.environmentVariable(name).orNull,
+    ).map { it?.trim().orEmpty() }.firstOrNull { it.isNotEmpty() }
+    val id = provided ?: fallback
+    require(id.matches(Regex("[0-9]+-[A-Za-z0-9_-]+\\.apps\\.googleusercontent\\.com"))) {
         "Invalid Google Web OAuth client ID for Minbar " + buildType
     }
     return id
@@ -295,8 +299,8 @@ android {
         // ٤١ / ٢.٩.٠ — مرشح إصدار محلي (2026-11-27): توحيد تطبيق العامة والمشرفين (مدخل المشرفين من
         // الإعدادات برمز المالك فقط)، وحذف «راسِل المطوّر» و«مساهماتي» و«إضافة درس»، واختصار «حول»،
         // والدعاء للمطوّر ووالديه في التذييل، ودمج الصوت إلى Opus 96k مع معاينة خاصة للمشرف.
-        versionCode = 44
-        versionName = "2.10.2"
+        versionCode = 45
+        versionName = "2.10.3"
         manifestPlaceholders["appLabel"] = canonicalAppLabel
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

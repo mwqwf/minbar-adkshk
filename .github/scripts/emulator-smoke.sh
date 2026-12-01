@@ -37,13 +37,21 @@ adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 
 # إيقاف النشاط الذي أقلعه فحص الإقلاع، كي تبدأ كل فئة اختبار من نشاط جديد
 # يراه ComposeTestRule. بلا ذلك يفشل الرجوع أحياناً بـ«لا تراتب تركيب».
+# نُشغّل كل الفئات حتى لو فشلت واحدة، ثم نسقط في النهاية — حتى لا يحجب
+# فشل الرجوع اختبارات تخطيط النص المشروح أو غيرها.
+failed=0
 instrument() {
   local class="$1" expected="$2"
   adb shell am force-stop "$PKG" || true
   sleep 1
   report=$(adb shell am instrument -w -r -e class "$class"     "$PKG.test/androidx.test.runner.AndroidJUnitRunner")
   echo "$report"
-  grep -Fq "$expected" <<< "$report"
+  if grep -Fq "$expected" <<< "$report"; then
+    echo "✅ $class"
+  else
+    echo "⛔ $class: لم يظهر «$expected»"
+    failed=1
+  fi
 }
 
 instrument com.ali.menbaradkshk.ModeratorEntryTest 'OK (2 tests)'
@@ -52,3 +60,8 @@ instrument com.ali.menbaradkshk.AdminLoginLeaveTest 'OK (1 test)'
 instrument com.ali.menbaradkshk.TranscriptShareActionsTest 'OK (3 tests)'
 instrument com.ali.menbaradkshk.TabBackNavigationTest 'OK (8 tests)'
 instrument com.ali.menbaradkshk.PlayerTranscriptLayoutTest 'OK (2 tests)'
+
+if [ "$failed" -ne 0 ]; then
+  echo '⛔ فشلت فئة اختبار واحدة أو أكثر'
+  exit 1
+fi

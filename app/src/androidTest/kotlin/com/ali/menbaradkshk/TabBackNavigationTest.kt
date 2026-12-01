@@ -120,18 +120,26 @@ class TabBackNavigationTest {
         }
     }
 
+    private fun waitForSettingsIcon() {
+        compose.waitUntil(15_000) {
+            runCatching {
+                compose.onAllNodesWithContentDescription("الإعدادات").fetchSemanticsNodes().isNotEmpty()
+            }.getOrDefault(false)
+        }
+    }
+
     @Test fun settingsBackClosesDrawerWithoutLeavingLibrary() {
         launch().use { scenario ->
             waitForTabs()
             clickTab("المكتبة")
-            compose.waitUntil(10_000) {
-                runCatching {
-                    compose.onAllNodesWithContentDescription("الإعدادات").fetchSemanticsNodes().isNotEmpty()
-                }.getOrDefault(false)
-            }
+            compose.onNode(tab and hasText("المكتبة")).assertIsSelected()
+            waitForSettingsIcon()
             compose.onNodeWithContentDescription("الإعدادات").performClick()
             compose.waitForIdle()
+            // عنوان بند ظاهر أعلى الدرج (لا يكفي «الإعدادات» فهي وصف الزر أيضاً).
+            compose.waitUntil(10_000) { appearsWithText("المظهر وحجم النص والحركة") }
             pressBack(scenario)
+            compose.waitUntil(10_000) { !appearsWithText("المظهر وحجم النص والحركة") }
             compose.onNode(tab and hasText("المكتبة")).assertIsSelected()
             assertEquals(Lifecycle.State.RESUMED, scenario.state)
         }

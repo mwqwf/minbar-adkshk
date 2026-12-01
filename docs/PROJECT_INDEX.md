@@ -6,7 +6,7 @@
 ## الإصدار
 | الملف | الحزمة | versionCode | versionName |
 |---|---|---|---|
-| `app/build.gradle.kts` | `com.ali.menbaradkshk` | 43 | 2.10.1 |
+| `app/build.gradle.kts` | `com.ali.menbaradkshk` | 44 | 2.10.2 |
 
 ## وحدات Gradle
 `:app` · `:$pack`
@@ -16,9 +16,9 @@
 |---|---|
 | `.agents/` | 26 |
 | `.github/` | 7 |
-| `app/` | 352 |
+| `app/` | 354 |
 | `core_pack/` | 2 |
-| `docs/` | 5 |
+| `docs/` | 6 |
 | `gradle/` | 2 |
 | `moderator/` | 102 |
 | `more_pack/` | 2 |
@@ -39,4 +39,4 @@
 `android-engineering` (مركزية) · `arabic-text-integrity` (مركزية) · `engineering-discipline` (مركزية) · `google-play` (مركزية) · `minbar-platform` (مركزية) · `mwqwf-workflow` (مركزية)
 
 ## وثائق `docs/`
-[`CLOUD-SESSION.md`](CLOUD-SESSION.md) · [`OWNER_AUDIT_2026-10-02.md`](OWNER_AUDIT_2026-10-02.md) · [`PROJECT_STATE.md`](PROJECT_STATE.md)
+[`CLOUD-SESSION.md`](CLOUD-SESSION.md) · [`NOW.md`](NOW.md) · [`OWNER_AUDIT_2026-10-02.md`](OWNER_AUDIT_2026-10-02.md) · [`PROJECT_STATE.md`](PROJECT_STATE.md)

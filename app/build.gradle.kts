@@ -299,8 +299,8 @@ android {
         // ٤١ / ٢.٩.٠ — مرشح إصدار محلي (2026-11-27): توحيد تطبيق العامة والمشرفين (مدخل المشرفين من
         // الإعدادات برمز المالك فقط)، وحذف «راسِل المطوّر» و«مساهماتي» و«إضافة درس»، واختصار «حول»،
         // والدعاء للمطوّر ووالديه في التذييل، ودمج الصوت إلى Opus 96k مع معاينة خاصة للمشرف.
-        versionCode = 45
-        versionName = "2.10.3"
+        versionCode = 46
+        versionName = "2.10.4"
         manifestPlaceholders["appLabel"] = canonicalAppLabel
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

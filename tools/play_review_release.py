@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import re
+import sys
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -88,8 +89,14 @@ class PlayEdit:
             "Authorization": "Bearer " + self.token,
             "Content-Type": "application/json", **(headers or {}),
         })
-        with urllib.request.urlopen(req, timeout=1200) as res:
-            raw = res.read()
+        try:
+            with urllib.request.urlopen(req, timeout=1200) as res:
+                raw = res.read()
+        except urllib.error.HTTPError as error:
+            # نصّ خطأ Google وحده (بلا الرمز ولا بيانات الحساب) — كان 403 يظهر بلا سبب.
+            detail = error.read()[:600].decode("utf-8", "replace")
+            print(f"⛔ Google Play {method} {url.rsplit('/', 1)[-1]} → HTTP {error.code}: {detail}", file=sys.stderr)
+            raise
         return json.loads(raw) if raw else {}
 
     def __enter__(self):

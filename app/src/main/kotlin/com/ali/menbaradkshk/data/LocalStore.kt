@@ -1911,6 +1911,8 @@ class LocalStore private constructor(context: Context) {
         @Volatile
         private var instance: LocalStore? = null
 
+        fun peek(): LocalStore? = instance
+
         fun get(context: Context): LocalStore = instance ?: synchronized(this) {
             instance ?: LocalStore(context).also { instance = it }
         }

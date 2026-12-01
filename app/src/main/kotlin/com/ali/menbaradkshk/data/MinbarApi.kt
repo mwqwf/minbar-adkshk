@@ -4,9 +4,14 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
 import java.util.zip.GZIPInputStream
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /**
  * ☁️ عميل واجهة منبر (`minbar-api` على Cloudflare Workers + D1) — بديل قراءات
@@ -28,6 +33,11 @@ object MinbarApi {
     private const val UA = "MinbarAdkassahk/${com.ali.menbaradkshk.BuildConfig.VERSION_NAME}"
     private const val CONNECT_TIMEOUT_MS = 12_000
     private const val READ_TIMEOUT_MS = 30_000
+    /// المسبار والنبض جسم صغير؛ مهلة أقصر حتى يُلغى عامل WorkManager بسرعة.
+    private const val PROBE_CONNECT_TIMEOUT_MS = 8_000
+    private const val PROBE_READ_TIMEOUT_MS = 10_000
+
+    private val openConnections = ConcurrentHashMap<Thread, HttpURLConnection>()
 
     private const val SEALED_AUDIO_PREFIX = "https://minbar-api.mushafak.workers.dev/v1/sealed-lesson-audio/"
     private val SEALED_AUDIO_FILE = Regex("[a-f0-9]{64}\\.ogg")
@@ -61,10 +71,18 @@ object MinbarApi {
         return ApiException(status, serverError(body), machineCode)
     }
 
-    private fun open(base: String, path: String, method: String, body: String?, headers: Map<String, String> = emptyMap()): HttpURLConnection {
+    private fun open(
+        base: String,
+        path: String,
+        method: String,
+        body: String?,
+        headers: Map<String, String> = emptyMap(),
+        connectTimeoutMs: Int = CONNECT_TIMEOUT_MS,
+        readTimeoutMs: Int = READ_TIMEOUT_MS,
+    ): HttpURLConnection {
         val connection = (URL(base + path).openConnection() as HttpURLConnection).apply {
-            connectTimeout = CONNECT_TIMEOUT_MS
-            readTimeout = READ_TIMEOUT_MS
+            connectTimeout = connectTimeoutMs
+            readTimeout = readTimeoutMs
             instanceFollowRedirects = headers.isEmpty() && method != "DELETE"
             requestMethod = method
             setRequestProperty("User-Agent", UA)
@@ -76,9 +94,54 @@ object MinbarApi {
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
             }
         }
+        bindConnection(connection)
+        abortIfInterrupted(connection)
         if (body != null) connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
         return connection
     }
+
+    private fun bindConnection(connection: HttpURLConnection) {
+        openConnections[Thread.currentThread()] = connection
+    }
+
+    private fun unbindConnection(connection: HttpURLConnection?) {
+        if (connection != null) openConnections.remove(Thread.currentThread(), connection)
+    }
+
+    private fun abortIfInterrupted(connection: HttpURLConnection) {
+        if (!Thread.currentThread().isInterrupted) return
+        connection.disconnect()
+        throw InterruptedIOException("أُلغي طلب الشبكة")
+    }
+
+    /**
+     * يقطع اتصال HTTP الجاري عند إلغاء الكوروتين، حتى لا يبقى عامل WorkManager
+     * أو المزامنة معلّقين على مهلة الثلاثين ثانية بعد `onStop`.
+     *
+     * يُنفَّذ الجسم في خيط خاص حتى يمكن قطعه بـ`disconnect`/`interrupt` فور
+     * بدء الإلغاء (لا بعد انتهاء الجسم الحاجب).
+     */
+    suspend fun <T> cancellable(block: () -> T): T =
+        suspendCancellableCoroutine { cont ->
+            val worker = Thread({
+                try {
+                    val value = block()
+                    if (cont.isActive) cont.resume(value)
+                } catch (e: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    if (cont.isActive) cont.cancel()
+                } catch (e: InterruptedIOException) {
+                    if (cont.isActive) cont.cancel()
+                } catch (e: Throwable) {
+                    if (cont.isActive) cont.resumeWithException(e)
+                }
+            }, "minbar-api")
+            cont.invokeOnCancellation {
+                openConnections[worker]?.disconnect()
+                worker.interrupt()
+            }
+            worker.start()
+        }
 
     private fun readBody(connection: HttpURLConnection): String {
         val stream = (if (connection.responseCode >= 400) connection.errorStream else connection.inputStream)
@@ -91,14 +154,22 @@ object MinbarApi {
      * ينفّذ الطلب على النطاق المفضَّل ثم البديل. الأخطاء ذات المعنى (404، 4xx)
      * لا تُعاد على النطاق الآخر — الخادم أجاب فعلاً؛ الانقطاع وحده يُبدِّل النطاق.
      */
-    private fun request(path: String, method: String = "GET", body: String? = null, headers: Map<String, String> = emptyMap()): String {
+    private fun request(
+        path: String,
+        method: String = "GET",
+        body: String? = null,
+        headers: Map<String, String> = emptyMap(),
+        connectTimeoutMs: Int = CONNECT_TIMEOUT_MS,
+        readTimeoutMs: Int = READ_TIMEOUT_MS,
+    ): String {
         var last: IOException? = null
         val order = baseOrder(method, headers)
         for (index in order) {
             val base = BASES[index]
             var connection: HttpURLConnection? = null
             try {
-                connection = open(base, path, method, body, headers)
+                connection = open(base, path, method, body, headers, connectTimeoutMs, readTimeoutMs)
+                abortIfInterrupted(connection)
                 val code = connection.responseCode
                 val text = readBody(connection)
                 if (code in 200..299 && (method != "DELETE" || code == 200)) {
@@ -112,6 +183,7 @@ object MinbarApi {
             } catch (e: IOException) {
                 last = e
             } finally {
+                unbindConnection(connection)
                 connection?.disconnect()
             }
         }
@@ -140,6 +212,23 @@ object MinbarApi {
             ?.takeIf(String::isNotBlank)
             ?: text.take(300)
 
+
+    /** للاختبار: طلب مسار على أساس واحد، بنفس ربط الإلغاء. */
+    internal fun requestAtForTest(base: String, path: String): String {
+        var connection: HttpURLConnection? = null
+        try {
+            connection = open(base, path, "GET", null)
+            abortIfInterrupted(connection)
+            val code = connection.responseCode
+            val text = readBody(connection)
+            if (code in 200..299) return text
+            throw ApiException(code, "HTTP $code من $base")
+        } finally {
+            unbindConnection(connection)
+            connection?.disconnect()
+        }
+    }
+
     private fun getJson(path: String): JSONObject = JSONObject(request(path))
     private fun postJson(path: String, body: JSONObject): JSONObject =
         JSONObject(request(path, "POST", body.toString()).ifBlank { "{}" })
@@ -150,7 +239,9 @@ object MinbarApi {
     fun catalog(): JSONObject = getJson("/v1/catalog")
 
     /** علامات الخادم: الأعداد الثلاثة وأحدث طابع في كل مجموعة + أرضية الدلتا. */
-    fun probe(): JSONObject = getJson("/v1/probe")
+    fun probe(): JSONObject = JSONObject(
+        request("/v1/probe", connectTimeoutMs = PROBE_CONNECT_TIMEOUT_MS, readTimeoutMs = PROBE_READ_TIMEOUT_MS),
+    )
 
     /** 💓 نبض الخادم: آخر تغيير في المحتوى والإشعارات والتنبيهات (بالمللي ثانية). */
     data class Pulse(val contentMs: Long, val notifMs: Long, val alertsMs: Long)
@@ -167,17 +258,20 @@ object MinbarApi {
     fun pulse(): Pulse? {
         runCatching {
             val connection = (URL(PULSE_URL).openConnection() as HttpURLConnection).apply {
-                connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = READ_TIMEOUT_MS
+                connectTimeout = PROBE_CONNECT_TIMEOUT_MS
+                readTimeout = PROBE_READ_TIMEOUT_MS
                 setRequestProperty("User-Agent", UA)
                 setRequestProperty("Accept", "application/json")
             }
+            bindConnection(connection)
             try {
+                abortIfInterrupted(connection)
                 if (connection.responseCode in 200..299) {
                     val json = JSONObject(readBody(connection))
                     return Pulse(json.optLong("contentMs"), json.optLong("notifMs"), json.optLong("alertsMs"))
                 }
             } finally {
+                unbindConnection(connection)
                 connection.disconnect()
             }
         }

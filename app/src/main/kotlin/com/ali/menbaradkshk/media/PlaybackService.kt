@@ -8,8 +8,6 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.DefaultHttpDataSource
-import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
@@ -36,7 +34,9 @@ class PlaybackService : MediaSessionService() {
     private val pauseForPrivateReview: () -> Unit = { if (::player.isInitialized) player.pause() }
     private lateinit var player: ExoPlayer
     private lateinit var mediaSession: MediaSession
-    private lateinit var store: LocalStore
+    /// يُحمَّل على خيط المخزن بعد بناء الجلسة، حتى لا يُحجب `onCreate`.
+    @Volatile private var store: LocalStore? = null
+    private lateinit var networkSources: PlaybackNetworkSources
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     /**
@@ -71,19 +71,15 @@ class PlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
-        store = LocalStore.get(this)
         SkipSilenceState.load(this)
         // الملفات المحلّية (`file://`) تُقرأ مباشرةً بـ`FileDataSource` عبر
         // `DefaultDataSource`، فلا تدخل الكاش أبداً: «تنزيلاتي» فهرس منفصل.
-        val networkSources = CacheDataSource.Factory()
-            .setCache(MinbarApplication.mediaCache(this))
-            .setUpstreamDataSourceFactory(
-                DefaultHttpDataSource.Factory()
-                    .setUserAgent("MinbarAdkassahk/${com.ali.menbaradkshk.BuildConfig.VERSION_NAME}")
-                    .setAllowCrossProtocolRedirects(true),
-            )
-            // فشل الكاش لا يجوز أن يُفشِل التشغيل — نتابع من الشبكة.
-            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+        // الكاش الثقيل يُربَط لاحقاً إن لم يكن جاهزاً: انتظار إنشائه هنا
+        // كان يمنع startForeground بعد زرّ السمّاعة (Vitals vc28–40).
+        networkSources = PlaybackNetworkSources(
+            PlaybackNetworkSources.userAgent(),
+            MinbarApplication.mediaCacheIfReady(),
+        )
         player = ExoPlayer.Builder(this)
             // ⚠️ إلزاميّ: بلا سمات صوت صريحة وطلب البؤرة الصوتيّة يستمرّ الدرس
             // فوق مكالمة أو تطبيق آخر، وتخفض بعض واجهات المصنّعين صوت التطبيق.
@@ -99,7 +95,10 @@ class PlaybackService : MediaSessionService() {
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .setMediaSourceFactory(
                 DefaultMediaSourceFactory(
-                    PlayPackAudioSource.factory(DefaultDataSource.Factory(this, networkSources), store::playableAudio),
+                    PlayPackAudioSource.factory(
+                        DefaultDataSource.Factory(this, networkSources),
+                        { id -> store?.playableAudio(id) },
+                    ),
                 ),
             )
             .build()
@@ -107,7 +106,7 @@ class PlaybackService : MediaSessionService() {
         OrdinaryAudioPause.register(pauseForPrivateReview)
         loudness.onAudioSession(player.audioSessionId)
         player.apply {
-            setPlaybackSpeed(store.playbackSpeed().toFloat())
+            store?.playbackSpeed()?.toFloat()?.let(::setPlaybackSpeed)
             addListener(
                 object : Player.Listener {
                     override fun onAudioSessionIdChanged(audioSessionId: Int) {
@@ -163,7 +162,7 @@ class PlaybackService : MediaSessionService() {
                                 beginAutoplayCountdown()
                             }
                             // استئناف الدرس التالي من موضعه المحفوظ (نمط playLesson الأصلي).
-                            val saved = store.position(trackedLessonId)
+                            val saved = store?.position(trackedLessonId) ?: 0L
                             if (saved > 3_000L) seekTo(saved)
                         }
                         if (trackedLessonId.isNotBlank() && isLesson(trackedLessonId)) {
@@ -181,7 +180,7 @@ class PlaybackService : MediaSessionService() {
                             // يرسم «آخر درس» من السجلّ نفسه، وكان البثّ يسبق
                             // الكتابة المؤجَّلة فيبقى الودجت على الدرس السابق.
                             storeScope.launch {
-                                store.addRecentPlayed(id)
+                                store?.addRecentPlayed(id)
                                 com.ali.menbaradkshk.widget.NowPlayingWidget
                                     .refresh(this@PlaybackService)
                             }
@@ -205,9 +204,9 @@ class PlaybackService : MediaSessionService() {
                         // الدرس المغادَر أو يرتدّ، فوق كلفة JSON على خيط الواجهة.
                         val positionMs = oldPosition.positionMs
                         if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION) {
-                            storeScope.launch { store.markCompleted(oldId) }
+                            storeScope.launch { store?.markCompleted(oldId) }
                         } else {
-                            storeScope.launch { store.setPosition(oldId, positionMs) }
+                            storeScope.launch { store?.setPosition(oldId, positionMs) }
                         }
                     }
 
@@ -235,20 +234,20 @@ class PlaybackService : MediaSessionService() {
                         if (playbackState == Player.STATE_READY && duration > 0L) {
                             val lessonDuration = duration
                             currentMediaItem?.mediaId?.takeIf(::isLesson)?.let { id ->
-                                storeScope.launch { store.setDuration(id, lessonDuration) }
+                                storeScope.launch { store?.setDuration(id, lessonDuration) }
                             }
                         }
                         if (playbackState == Player.STATE_ENDED) {
                             // 🌙 طرفُ القائمة كلّها: هنا ينتهي «إلى نهاية
                             // التلاوة» في المصحف، وهنا أيضاً يُطوى أيّ عدّاد
                             // نومٍ باقٍ فلا يبقى معلّقاً إلى جلسةٍ قادمة.
-                            if (store.sleepAfterItems() != 0) {
-                                store.clearSleepAfterItems()
+                            if (store?.sleepAfterItems() ?: 0 != 0) {
+                                store?.clearSleepAfterItems()
                                 pause()
                             }
                             currentMediaItem?.mediaId
                                 ?.takeIf { it.isNotBlank() && isLesson(it) }
-                                ?.let { id -> storeScope.launch { store.markCompleted(id) } }
+                                ?.let { id -> storeScope.launch { store?.markCompleted(id) } }
                         }
                     }
                 },
@@ -268,6 +267,18 @@ class PlaybackService : MediaSessionService() {
             .setSessionActivity(activityIntent)
             .setCallback(resumptionCallback)
             .build()
+        // أول عمل على خيط المخزن: التحميل نفسه. استئناف التشغيل (الودجت/السمّاعة)
+        // ينتظر في الطابور نفسه فيجد المخزن جاهزاً دون حجب onCreate.
+        storeScope.launch {
+            val loaded = LocalStore.get(this@PlaybackService)
+            store = loaded
+            networkSources.attachCache(MinbarApplication.mediaCache(this@PlaybackService))
+            kotlinx.coroutines.withContext(Dispatchers.Main.immediate) {
+                if (::player.isInitialized) {
+                    player.setPlaybackSpeed(loaded.playbackSpeed().toFloat())
+                }
+            }
+        }
         trackingJob = scope.launch {
             var lastTickElapsedMs = android.os.SystemClock.elapsedRealtime()
             while (isActive) {
@@ -294,9 +305,9 @@ class PlaybackService : MediaSessionService() {
                     val snapshot = positionSnapshot()
                     storeScope.launch {
                         if (counted) {
-                            store.addListenSeconds(delta / 1_000L)
+                            store?.addListenSeconds(delta / 1_000L)
                             // سلسلة الاستماع تتقدّم بالاستماع الفعلي لا بإتمام الدرس فقط.
-                            store.recordDailyListen()
+                            store?.recordDailyListen()
                         }
                         snapshot?.let(::applySnapshot)
                     }
@@ -307,7 +318,7 @@ class PlaybackService : MediaSessionService() {
             // مؤقّت النوم مسؤوليّة الخدمة لا نطاق الواجهة: سحب التطبيق من
             // التطبيقات الحديثة كان يقتل المؤقّت ويترك الصوت يعمل طوال الليل.
             while (isActive) {
-                val endsAt = store.sleepEndsAtMs()
+                val endsAt = store?.sleepEndsAtMs() ?: 0L
                 if (endsAt <= 0L) {
                     delay(SLEEP_POLL_MS)
                     continue
@@ -317,7 +328,7 @@ class PlaybackService : MediaSessionService() {
                     delay(remaining.coerceAtMost(SLEEP_POLL_MS))
                     continue
                 }
-                store.clearSleepTimer()
+                store?.clearSleepTimer()
                 player.pause()
                 persistPosition()
             }
@@ -408,7 +419,7 @@ class PlaybackService : MediaSessionService() {
         if (count == 0) return false
         val failedId = player.currentMediaItem?.mediaId.orEmpty()
         if (failedId.isNotBlank() && !isLesson(failedId)) return false
-        val lookup = store.playableAudioSnapshot()
+        val lookup = store?.playableAudioSnapshot() ?: return false
         val offline = (0 until count).mapNotNull { index ->
             val item = player.getMediaItemAt(index)
             val local = lookup(item.mediaId) ?: return@mapNotNull null
@@ -423,7 +434,7 @@ class PlaybackService : MediaSessionService() {
         offlineFallbackAtMs = now
         // خبرُ نجاةٍ للواجهة إن كانت حيّة — القناة مشتركة فلا تضيع لو ماتت.
         PlaybackNoticeState.notice.value = "انقطع الإنترنت — أُكمل التشغيل من التنزيلات."
-        val position = store.position(fallbackId).takeIf { it > 3_000L } ?: 0L
+        val position = store?.position(fallbackId)?.takeIf { it > 3_000L } ?: 0L
         player.setMediaItems(rebuilt, startIndex, position)
         player.prepare()
         player.play()
@@ -455,13 +466,13 @@ class PlaybackService : MediaSessionService() {
      * آية المصحف عنصرٌ مستقلّ، وطرفُها ليس طرف التلاوة — موعده `STATE_ENDED`.
      */
     private fun consumeSleepItem(): Boolean {
-        val remaining = store.sleepAfterItems()
+        val remaining = store?.sleepAfterItems() ?: 0
         if (remaining <= 0) return false
         if (remaining == 1) {
-            store.clearSleepAfterItems()
+            store?.clearSleepAfterItems()
             return true
         }
-        store.setSleepAfterItems(remaining - 1)
+        store?.setSleepAfterItems(remaining - 1)
         return false
     }
 
@@ -471,7 +482,7 @@ class PlaybackService : MediaSessionService() {
         if (playCounted || id.isBlank() || !isLesson(id) || listenedMs < COUNT_AFTER_MS) return
         playCounted = true
         // كتابة مخزن ⇒ خارج الخيط الرئيسي كبقيّة كتابات النبضة.
-        storeScope.launch { store.incrementPlayCount(id) }
+        storeScope.launch { store?.incrementPlayCount(id) }
         scope.launch { ContentRepository.get(this@PlaybackService).incrementView(id) }
     }
 
@@ -502,13 +513,14 @@ class PlaybackService : MediaSessionService() {
             val future = SettableFuture.create<MediaSession.MediaItemsWithStartPosition>()
             storeScope.launch {
                 runCatching {
-                    val target = store.coldLessonResumeTarget()
+                    val current = store ?: LocalStore.get(this@PlaybackService).also { store = it }
+                    val target = current.coldLessonResumeTarget()
                     if (target == null) {
                         future.setException(
                             UnsupportedOperationException("لا يوجد درس سابق للاستئناف"),
                         )
                     } else {
-                        val audio = store.playableAudio(target.lesson.id)?.takeIf {
+                        val audio = current.playableAudio(target.lesson.id)?.takeIf {
                             it.playSha == null || target.lesson.sha256.isBlank() || it.playSha == target.lesson.sha256
                         }
                         check(audio != null || target.lesson.audioUrl.isNotBlank()) { "ملف الدرس غير متاح الآن" }
@@ -553,9 +565,9 @@ class PlaybackService : MediaSessionService() {
     /// الكتابة وحدها — لا تلمس المشغّل، فتصلح لأي خيط.
     private fun applySnapshot(snapshot: PositionSnapshot) {
         if (snapshot.duration > 0L && snapshot.position >= snapshot.duration - 3_000L) {
-            store.markCompleted(snapshot.id)
+            store?.markCompleted(snapshot.id)
         } else {
-            store.setPosition(snapshot.id, snapshot.position)
+            store?.setPosition(snapshot.id, snapshot.position)
         }
     }
 

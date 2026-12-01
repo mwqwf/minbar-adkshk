@@ -88,8 +88,9 @@ def main() -> int:
                 for release in tr.get("releases", []):
                     if a.countries and release.get("countryTargeting"):
                         print(f"استهداف {tr['track']}: {json.dumps(release['countryTargeting'], sort_keys=True)}")
-                    if release.get("versionCodes"):
-                        print(f"{tr['track']:<12} {release.get('status'):<10} {release['versionCodes']}  {release.get('name','')}")
+                    # كلّ إصدار يُطبع، ولو بلا أرقام بناء (مسودّة فارغة مثلًا)، وإلا خفي سبب رفض الاستبدال.
+                    extra = " · ".join(k for k in ("userFraction", "countryTargeting", "inAppUpdatePriority", "releaseNotes") if release.get(k))
+                    print(f"{tr['track']:<12} {release.get('status'):<10} {release.get('versionCodes') or '—'}  {release.get('name','')}" + (f"  [{extra}]" if extra else ""))
                 if a.countries and tr.get("releases") and tr["track"] != "internal":
                     track = urllib.parse.quote(tr["track"], safe="")
                     try:

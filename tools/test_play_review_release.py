@@ -193,6 +193,23 @@ class ReviewCommandTest(unittest.TestCase):
                 review.candidate_operation("stage", CODE, DIGEST, [],
                                            tracks(track("alpha", loaded, release(9))), "alpha")
 
+    def test_alpha_draft_keeps_completed_release_and_is_idempotent(self):
+        state = tracks(track("production", release(41)), track("alpha", {"status": "draft"}, release(9)))
+        update = self.invoke("stage", [], state, [
+            ("POST", UPLOAD, BUNDLE), ("PUT", EDIT + "/tracks/alpha", {}),
+            ("GET", EDIT + "/testers/alpha", {}), ("POST", EDIT + ":commit", {}),
+        ], ["--track", "alpha", "--release-status", "draft"])
+        self.assertEqual(update, track("alpha", release(9), release(CODE, "draft", name=str(CODE))))
+        state["alpha"] = update
+        self.invoke("stage", [BUNDLE], state, [("DELETE", EDIT, {})], ["--track", "alpha", "--release-status", "draft"])
+
+    def test_draft_option_is_rejected_for_promote(self):
+        args = ["play_review_release.py", "promote", "--version", str(CODE), "--sa", "fixture",
+                "--sha256", DIGEST, "--release-status", "draft"]
+        with mock.patch.object(sys, "argv", args), contextlib.redirect_stderr(io.StringIO()), \
+             mock.patch.object(review.PlayEdit, "request", side_effect=AssertionError("لا اتصال")), self.assertRaises(SystemExit):
+            review.main()
+
     def test_wrong_upload_receipt_discards_edit(self):
         for bad in (dict(BUNDLE, versionCode=43), dict(BUNDLE, sha256="f" * 64)):
             with self.subTest(receipt=bad), self.assertRaises(ValueError):

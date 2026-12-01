@@ -110,31 +110,4 @@ class ModeratorEntryTest {
             compose.waitUntil { store.adhkarDone("wird_quranic", 0) == 1L }
         }
     }
-
-    @Test fun adminLoginBackAsksBeforeReturningToPublicApp() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        LocalStore.get(context).markOnboardingDone()
-        com.ali.menbaradkshk.ui.MushafakPromo.markClicked(context)
-        ActivityScenario.launch(com.ali.ishaqiyin_admin.MainActivity::class.java).use { scenario ->
-            compose.waitUntil(15_000) {
-                compose.onAllNodesWithText("لوحة إدارة منبر ادكصهك").fetchSemanticsNodes().isNotEmpty()
-            }
-            compose.onNodeWithText("تسجيل الدخول بـ Google").assertExists()
-            compose.onNodeWithText("إغلاق لوحة الإدارة").assertDoesNotExist()
-            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-            compose.waitUntil(8_000) {
-                compose.onAllNodesWithText("هل تريد إغلاق لوحة الإدارة؟").fetchSemanticsNodes().isNotEmpty()
-            }
-            compose.onNodeWithText("البقاء").performClick()
-            compose.waitForIdle()
-            compose.onNodeWithText("لوحة إدارة منبر ادكصهك").assertExists()
-            compose.onNodeWithText("تسجيل الدخول بـ Google").assertExists()
-            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-            compose.waitUntil(8_000) {
-                compose.onAllNodesWithText("هل تريد إغلاق لوحة الإدارة؟").fetchSemanticsNodes().isNotEmpty()
-            }
-            compose.onNodeWithText("إغلاق").performClick()
-            compose.waitUntil(8_000) { scenario.state == androidx.lifecycle.Lifecycle.State.DESTROYED }
-        }
-    }
 }

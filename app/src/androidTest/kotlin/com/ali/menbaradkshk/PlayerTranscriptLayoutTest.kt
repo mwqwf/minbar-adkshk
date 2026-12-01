@@ -73,7 +73,7 @@ class PlayerTranscriptLayoutTest {
 
     @Test
     fun annotatedTextHasMinimumVisibleHeightOnNormalPhone() {
-        assertTranscriptMinHeight(widthDp = 411, heightDp = 891, fontScale = 1f)
+        assertTranscriptMinHeight(widthDp = 360, heightDp = 800, fontScale = 1f)
     }
 
     @Test

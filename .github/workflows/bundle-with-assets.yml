@@ -14,9 +14,10 @@ name: bundle-with-assets
 #
 # 🚀 **الدمج ينشر** (أمر المالك 2026-09-13): دمجُ طلبِ سحبٍ في `main` يرفع
 #    `versionCode` ⇒ تُبنى النسخة وتُوقَّع وتُنشر إلى الإنتاج بلا ضغطةٍ من أحد.
-#    للإصدار 42 يقتصر الدمج على البناء والتوقيع، ويُختار الاختبار الداخلي والترقية يدويًا.
+#    من الإصدار 42 فصاعدًا يقتصر الدمج على البناء والتوقيع (verify)، ويُختار مسار الاختبار
+#    (internal/alpha) والترقية إلى الإنتاج يدويًا — لا نشر إنتاجيّ بالدمج أبدًا.
 #    ⛔ والحارسُ الذي يمنع هذا من أن يكون كارثة هو **بوّابة رقم الإصدار** أدناه:
-#       يُبنى الإصدار عند تغيّر `versionCode`. وللإصدار 42 تُعاد مراجعة التوقيع
+#       يُبنى الإصدار عند تغيّر `versionCode`. ومن الإصدار 42 تُعاد مراجعة التوقيع
 #       بعد إصلاح البناء بوضع [verify-bundle] في عنوان إيداع main.
 on:
   workflow_dispatch:
@@ -28,7 +29,7 @@ on:
         description: "verify للبناء والتوقيع فقط، internal للاختبار الداخلي، alpha للاختبار المغلق، production للشحن"
         default: "production"
       verified_run_id:
-        description: "رقم تشغيل verify الناجح الذي أنتج الحزمة، مطلوب عند بدء الاختبار الداخلي للإصدار 42"
+        description: "رقم تشغيل verify الناجح الذي أنتج الحزمة، مطلوب عند بدء مسار الاختبار (42 فصاعدًا)"
         required: false
         type: string
       release_status:
@@ -37,7 +38,7 @@ on:
         default: "completed"
         type: string
       tested_sha256:
-        description: "بصمة حزمة الإصدار 42، مطلوبة عند بدء الاختبار الداخلي وترقية الحزمة المختبرة"
+        description: "بصمة حزمة الإصدار (42 فصاعدًا)، مطلوبة عند بدء الاختبار الداخلي وترقية الحزمة المختبرة"
         required: false
         type: string
   push:
@@ -79,8 +80,8 @@ jobs:
           echo "السابق: ${prev:-«لا سابق»} · الحالي: $cur"
           if [ -n "$prev" ] && [ "$prev" = "$cur" ]; then
             subject=$(git log -1 --format=%s)
-            if [[ "$GITHUB_REF" == refs/heads/main && "$cur" == 42 && "$subject" == *'[verify-bundle]'* ]]; then
-              echo "طُلبت إعادة بناء الإصدار 42 للتحقق من الحزمة والتوقيع."
+            if [[ "$GITHUB_REF" == refs/heads/main && "$cur" -ge 42 && "$subject" == *'[verify-bundle]'* ]]; then
+              echo "طُلبت إعادة بناء الإصدار $cur للتحقق من الحزمة والتوقيع."
               echo "go=true" >> "$GITHUB_OUTPUT"
             else
               echo "رقم الإصدار لم يتغيّر."
@@ -109,7 +110,7 @@ jobs:
           mode=legacy
           if [[ "$REQUESTED_TRACK" == verify ]]; then
             mode=verify
-          elif [[ "$code" == 42 ]]; then
+          elif (( code >= 42 )); then
             case "$GITHUB_EVENT_NAME/$REQUESTED_TRACK" in
               push/*)
                 [[ "$GITHUB_REF" == refs/heads/main ]]
@@ -121,10 +122,10 @@ jobs:
                 mode=stage ;;
               workflow_dispatch/production)
                 [[ "$GITHUB_REF" == refs/heads/main && "$TESTED_SHA256" =~ ^[A-Fa-f0-9]{64}$ ]] || {
-                  echo "يستلزم نشر 42 من main بصمة الحزمة التي اجتازت الاختبار الداخلي"; exit 1;
+                  echo "يستلزم نشر $code من main بصمة الحزمة التي اجتازت الاختبار الداخلي"; exit 1;
                 }
                 mode=promote ;;
-              *) echo "يبدأ الإصدار 42 من المسار الداخلي"; exit 1 ;;
+              *) echo "يبدأ الإصدار $code من مسار الاختبار"; exit 1 ;;
             esac
           fi
           echo "mode=$mode" >> "$GITHUB_OUTPUT"

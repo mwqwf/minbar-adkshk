@@ -12,6 +12,10 @@
     <!-- تنزيل الدروس يبدأه المستخدم: وظيفة نقل بيانات بمبادرة المستخدم
          (أندرويد 14+) بدل خدمة أمامية من نوع dataSync. -->
     <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS" />
+    <!-- ⛔ حارس: لا إذن dataSync من أيّ مكتبة (Play يطالب بإقرار خدمة أماميّة). -->
+    <uses-permission
+        android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"
+        tools:node="remove" />
 
     <!-- «راسِل المطوّر»: تسجيل رسالة صوتيّة للمالك. الإذن يُطلب **عند أوّل
          ضغطة على زرّ التسجيل** لا عند فتح الشاشة ولا عند الإقلاع — فمن جاء
@@ -216,6 +220,18 @@
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE"
             tools:targetApi="34" />
+        <!-- ⛔ حارسا dataSync: لا نوع خدمة أماميّة من المكتبات. خدمة WorkManager
+             (رفع المشرف على 7–13) بلا نوع، وخدمة استخراج حزم الأصول معطَّلة كما في 41. -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            tools:node="merge"
+            tools:remove="android:foregroundServiceType" />
+        <service
+            android:name="com.google.android.play.core.assetpacks.ExtractionForegroundService"
+            android:enabled="false"
+            tools:node="merge"
+            tools:replace="android:enabled"
+            tools:remove="android:foregroundServiceType" />
     </application>
 
     <queries>

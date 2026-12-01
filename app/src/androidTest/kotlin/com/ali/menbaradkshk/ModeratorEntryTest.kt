@@ -76,10 +76,14 @@ class ModeratorEntryTest {
             compose.waitUntil(15_000) {
                 compose.onAllNodesWithText("تسجيل الدخول بـ Google").fetchSemanticsNodes().size == 1
             }
+            compose.onNodeWithText("تسجيل الدخول بـ Google").assertExists()
+            compose.onNodeWithText("لديّ رمز دخول").assertExists()
             compose.onNodeWithText("فتح لوحة الإدارة الكاملة").assertDoesNotExist()
             compose.onNodeWithText("العودة إلى منبر").assertDoesNotExist()
             compose.onNodeWithText("دخول الإدارة").assertDoesNotExist()
             compose.onNodeWithText("تأكيد الرمز").assertDoesNotExist()
+            compose.onNodeWithText("إغلاق لوحة الإدارة").assertDoesNotExist()
+            compose.onNodeWithText("طلب حذف حساب المشرف وبياناته").assertDoesNotExist()
         }
     }
     @Test fun readAndCountQuranicDhikrOffline() {
@@ -107,4 +111,30 @@ class ModeratorEntryTest {
         }
     }
 
+    @Test fun adminLoginBackAsksBeforeReturningToPublicApp() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        LocalStore.get(context).markOnboardingDone()
+        com.ali.menbaradkshk.ui.MushafakPromo.markClicked(context)
+        ActivityScenario.launch(com.ali.ishaqiyin_admin.MainActivity::class.java).use { scenario ->
+            compose.waitUntil(15_000) {
+                compose.onAllNodesWithText("لوحة إدارة منبر ادكصهك").fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithText("تسجيل الدخول بـ Google").assertExists()
+            compose.onNodeWithText("إغلاق لوحة الإدارة").assertDoesNotExist()
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            compose.waitUntil(8_000) {
+                compose.onAllNodesWithText("هل تريد إغلاق لوحة الإدارة؟").fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithText("البقاء").performClick()
+            compose.waitForIdle()
+            compose.onNodeWithText("لوحة إدارة منبر ادكصهك").assertExists()
+            compose.onNodeWithText("تسجيل الدخول بـ Google").assertExists()
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            compose.waitUntil(8_000) {
+                compose.onAllNodesWithText("هل تريد إغلاق لوحة الإدارة؟").fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithText("إغلاق").performClick()
+            compose.waitUntil(8_000) { scenario.state == androidx.lifecycle.Lifecycle.State.DESTROYED }
+        }
+    }
 }

@@ -1,6 +1,7 @@
 package com.ali.menbaradkshk.ui.adminbridge
 
 import androidx.activity.compose.BackHandler
+import com.ali.ishaqiyin_admin.ui.AdminLeaveConfirmDialog
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -201,9 +202,20 @@ internal fun AdminEntryScreen(
         startCheck()
     }
 
-    BackHandler { if (!busy) onBack() }
-
     val active = verified
+    val showingLogin = !(resumed && active != null) && allowInteractiveSignIn
+    var confirmLeave by remember { mutableStateOf(false) }
+    BackHandler(enabled = showingLogin && !busy) { confirmLeave = true }
+    if (confirmLeave && showingLogin) {
+        AdminLeaveConfirmDialog(
+            onConfirm = {
+                confirmLeave = false
+                onBack()
+            },
+            onDismiss = { confirmLeave = false },
+        )
+    }
+
     if (resumed && active != null) {
         content(active, ::signOut)
         return

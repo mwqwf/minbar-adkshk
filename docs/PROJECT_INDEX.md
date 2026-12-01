@@ -6,7 +6,7 @@
 ## الإصدار
 | الملف | الحزمة | versionCode | versionName |
 |---|---|---|---|
-| `app/build.gradle.kts` | `com.ali.menbaradkshk` | 51 | 2.10.9 |
+| `app/build.gradle.kts` | `com.ali.menbaradkshk` | 52 | 2.10.10 |
 
 ## وحدات Gradle
 `:app` · `:$pack`
@@ -16,7 +16,7 @@
 |---|---|
 | `.agents/` | 26 |
 | `.github/` | 9 |
-| `app/` | 372 |
+| `app/` | 373 |
 | `core_pack/` | 2 |
 | `docs/` | 7 |
 | `gradle/` | 2 |

@@ -183,6 +183,16 @@ class ReviewCommandTest(unittest.TestCase):
             review.candidate_operation("stage", CODE, DIGEST, [BUNDLE],
                                        tracks(track("alpha", release(9)), track("beta", release(CODE))), "alpha")
 
+    def test_alpha_with_empty_console_draft_is_replaced_but_draft_with_content_is_not(self):
+        empty = {"status": "draft"}
+        state = tracks(track("production", release(41)), track("alpha", empty, release(9)))
+        self.assertEqual(review.candidate_operation("stage", CODE, DIGEST, [], state, "alpha"), "upload")
+        for loaded in ({"status": "draft", "versionCodes": ["40"]},
+                       {"status": "draft", "releaseNotes": [{"language": "ar", "text": "x"}]}):
+            with self.subTest(draft=loaded), self.assertRaises(ValueError):
+                review.candidate_operation("stage", CODE, DIGEST, [],
+                                           tracks(track("alpha", loaded, release(9))), "alpha")
+
     def test_wrong_upload_receipt_discards_edit(self):
         for bad in (dict(BUNDLE, versionCode=43), dict(BUNDLE, sha256="f" * 64)):
             with self.subTest(receipt=bad), self.assertRaises(ValueError):

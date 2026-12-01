@@ -15,6 +15,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -110,6 +112,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -117,6 +121,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -341,7 +346,12 @@ fun PlayerScreen(
                             LinearProgressIndicator(Modifier.fillMaxWidth().padding(bottom = 12.dp), color = archive.accent)
                         }
 
-                        ArchiveCover(archive, vm.store, current.id, active && playback.playing && !playback.loading)
+                        ArchiveCover(
+                            archive, vm.store, current.id, active && playback.playing && !playback.loading,
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .heightIn(min = 56.dp, max = 196.dp),
+                        )
                         Spacer(Modifier.height(14.dp))
                         Text(
                             current.displayTitle,
@@ -434,7 +444,8 @@ fun PlayerScreen(
                         val savedPosition = remember(current.id, revision) { vm.store.position(current.id) }
                         val duration = if (active && playback.durationMs > 0L) playback.durationMs
                         else current.durationMs.takeIf { it > 0L } ?: savedDuration
-                        val position = if (active) playback.positionMs else savedPosition
+                        val rawPosition = if (active) playback.positionMs else savedPosition
+                        val position = playbackPositionForDisplay(rawPosition, duration)
                         // شريط سحب كلاسيكي كما في الأصل: خط رفيع مستمر ومقبض دائري ذهبي
                         // (بدل مقبض M3 العمودي الجديد وفجوة المسار).
                         val sliderColors = SliderDefaults.colors(
@@ -961,10 +972,27 @@ private fun ArchiveTransportButton(
     }
 }
 
+/** أدنى ارتفاع ظاهر لمنطقة النص المشروح فوق أزرار التشغيل، بالكثافة المستقلة. */
+internal const val PLAYER_TRANSCRIPT_MIN_VISIBLE_DP = 160
+
 /**
- * تخطيط شاشة التشغيل: النص المشروح في المنطقة القابلة للتمرير فوق
- * عناصر التحكّم المثبّتة أسفل الشاشة، فتبقى أزرار التشغيل في المتناول
- * حتى مع متن طويل.
+ * يحجز للنص المشروح مساحة ظاهرة سخية فوق التحكّم، فيصغر الغلاف إن ضاقت الشاشة.
+ * لا يتجاوز المتبقّي بعد عناصر التحكّم.
+ */
+internal fun playerTranscriptMinVisibleHeight(availableHeight: Dp, controlsHeight: Dp = 0.dp): Dp {
+    val remaining = (availableHeight - controlsHeight).coerceAtLeast(0.dp)
+    val desired = maxOf(PLAYER_TRANSCRIPT_MIN_VISIBLE_DP.dp, availableHeight * 0.30f)
+    val cap = remaining * 0.65f
+    return minOf(desired, cap).coerceAtLeast(minOf(96.dp, remaining))
+}
+
+/** موضع العرض لا يتجاوز المدّة المعلومة، فلا يظهر 0:49 من 0:18. */
+internal fun playbackPositionForDisplay(positionMs: Long, durationMs: Long): Long =
+    if (durationMs > 0L) positionMs.coerceIn(0L, durationMs) else positionMs.coerceAtLeast(0L)
+
+/**
+ * تخطيط شاشة التشغيل: الغلاف يتقلّص عند الضيق، والنص المشروح في منطقة
+ * قابلة للتمرير بارتفاع ظاهر أدنى فوق عناصر التحكّم المثبّتة أسفل الشاشة.
  */
 @Composable
 internal fun PlayerReadingScaffold(
@@ -974,37 +1002,78 @@ internal fun PlayerReadingScaffold(
     extras: @Composable ColumnScope.() -> Unit = {},
     controls: @Composable () -> Unit,
 ) {
-    Column(modifier) {
-        Column(
-            Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, top = 16.dp),
-        ) {
-            header()
+    SubcomposeLayout(modifier) { constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val controlsPlaceable = subcompose("controls") {
             Column(
                 Modifier
                     .fillMaxWidth()
+                    .testTag("player_controls"),
+            ) {
+                controls()
+            }
+        }.first().measure(loose.copy(maxHeight = constraints.maxHeight))
+
+        val available = constraints.maxHeight.toDp()
+        val minTranscript = playerTranscriptMinVisibleHeight(
+            availableHeight = available,
+            controlsHeight = controlsPlaceable.height.toDp(),
+        ).roundToPx().coerceAtMost((constraints.maxHeight - controlsPlaceable.height).coerceAtLeast(0))
+
+        val headerMax = (constraints.maxHeight - controlsPlaceable.height - minTranscript).coerceAtLeast(0)
+        val headerPlaceable = subcompose("header") {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = headerMax.toDp())
+                    .clipToBounds()
+                    .padding(start = 16.dp, end = 16.dp, top = 16.dp),
+            ) {
+                header()
+            }
+        }.first().measure(
+            loose.copy(maxHeight = headerMax),
+        )
+
+        val transcriptHeight = (constraints.maxHeight - controlsPlaceable.height - headerPlaceable.height)
+            .coerceAtLeast(minTranscript)
+        val bodyPlaceable = subcompose("transcript") {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 16.dp, end = 16.dp)
                     .testTag("player_transcript"),
             ) {
                 transcript()
+                extras()
             }
-            extras()
-        }
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .testTag("player_controls"),
-        ) {
-            controls()
+        }.first().measure(
+            constraints.copy(
+                minWidth = constraints.maxWidth,
+                maxWidth = constraints.maxWidth,
+                minHeight = transcriptHeight,
+                maxHeight = transcriptHeight,
+            ),
+        )
+
+        val width = constraints.maxWidth
+        val height = if (constraints.hasBoundedHeight) constraints.maxHeight
+        else headerPlaceable.height + bodyPlaceable.height + controlsPlaceable.height
+        layout(width, height) {
+            var y = 0
+            headerPlaceable.placeRelative(0, y)
+            y += headerPlaceable.height
+            bodyPlaceable.placeRelative(0, y)
+            y += bodyPlaceable.height
+            controlsPlaceable.placeRelative(0, height - controlsPlaceable.height)
         }
     }
 }
 
 /** البوصلة زخرفة هادئة لا تمثّل تقدّم التشغيل أو موجة التسجيل. */
 @Composable
-private fun ArchiveCover(archive: ArchivePlayerPalette, store: LocalStore, lessonId: String, playing: Boolean) {
+private fun ArchiveCover(archive: ArchivePlayerPalette, store: LocalStore, lessonId: String, playing: Boolean, modifier: Modifier = Modifier) {
     val revision by store.revision.collectAsState()
     val appMotionEnabled = remember(store, revision) { store.listeningCoverMotionEnabled() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -1036,9 +1105,15 @@ private fun ArchiveCover(archive: ArchivePlayerPalette, store: LocalStore, lesso
     val stage = androidx.compose.foundation.shape.RoundedCornerShape(
         topStartPercent = 50, topEndPercent = 50, bottomStartPercent = 12, bottomEndPercent = 12,
     )
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        val coverHeight = if (maxHeight == Dp.Infinity || maxHeight.value.isNaN() || maxHeight.value.isInfinite()) {
+            196.dp
+        } else {
+            minOf(196.dp, maxHeight).coerceAtLeast(56.dp)
+        }
+        val coverWidth = coverHeight * (210f / 196f)
         Box(
-            modifier = Modifier.size(width = 210.dp, height = 196.dp)
+            modifier = Modifier.size(width = coverWidth, height = coverHeight)
                 .clip(stage)
                 .background(Brush.verticalGradient(listOf(archive.panel, archive.surface)))
                 .border(1.dp, archive.track.copy(alpha = 0.55f), stage)

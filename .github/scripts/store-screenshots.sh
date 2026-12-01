@@ -241,6 +241,26 @@ def cmd(argv):
     if c == "shot":
         ok = screenshot(argv[2])
         sys.exit(0 if ok else 3)
+    if c == "prepare-player":
+        # انتظر النص وأزرار النسخ/المشاركة، ثم أوقف التشغيل كي لا يقفز الزمن.
+        if not wait_label("النص المشروح", 20):
+            print("no annotated text")
+            sys.exit(2)
+        if not (wait_label("نسخ النص المشروح", 12) or wait_label("مشاركة النص المشروح", 4)):
+            print("no copy/share actions")
+            sys.exit(2)
+        subprocess.run(["adb", "shell", "input", "keyevent", "127"], check=False)  # MEDIA_PAUSE
+        time.sleep(0.8)
+        sys.exit(0)
+    if c == "assert-public":
+        items = nodes()
+        hits = [n for n in items if forbidden_hit(n)]
+        if hits:
+            print("forbidden on screen:")
+            for n in hits[:8]:
+                print(n["text"] or n["desc"])
+            sys.exit(2)
+        sys.exit(0)
     if c == "dump-texts":
         for n in nodes():
             if n["text"] or n["desc"]:
@@ -305,11 +325,16 @@ dismiss
 python3 "$PY" tap-lesson || tap "مختارات المنبر ⭐" || true
 sleep 6
 dismiss
-# إن فُتحت قائمة لا المشغّل، أعد المحاولة بنقرة واحدة في وسط الشاشة بعد انتظار
-if ! python3 "$PY" wait "النص المشروح" 8; then
-  if ! python3 "$PY" wait "مشاركة" 5; then
-    dump_texts > "$OUT/ui-after-lesson.txt" || true
-  fi
+if ! python3 "$PY" prepare-player; then
+  # درس بلا نص ظاهر: عد للرئيسية وجرّب درساً آخر
+  adb shell input keyevent 4 || true
+  sleep 1
+  tap "الرئيسية" || true
+  sleep 2
+  python3 "$PY" tap-lesson || true
+  sleep 6
+  dismiss
+  python3 "$PY" prepare-player || { dump_texts > "$OUT/ui-after-lesson.txt" || true; echo "player transcript not ready"; }
 fi
 shot phone-03-player
 
@@ -330,13 +355,18 @@ dismiss
 waitl "الأذكار" 20 || true
 shot phone-05-azkar
 
-# الإعدادات (الوضع الفاتح)
-tap "الإعدادات" || true
+# شاشة عامّة نظيفة بلا مدخل إدارة (قسم من المكتبة لا الإعدادات)
+adb shell input keyevent 4 || true
+sleep 1
+tap "المكتبة" || true
 sleep 3
 dismiss
-waitl "الإعدادات" 15 || tap "الإعدادات" || true
-sleep 2
-shot phone-06-settings
+waitl "المكتبة" 20 || true
+tap "العقيدة" || tap "الفقه الإسلامي وأصوله" || tap "السيرة" || true
+sleep 3
+dismiss
+python3 "$PY" assert-public || { dump_texts > "$OUT/ui-phone-06.txt" || true; echo "forbidden on phone-06"; }
+shot phone-06-library-section
 
 # --- الوضع الداكن: الرئيسية ---
 adb shell am force-stop "$PKG" || true

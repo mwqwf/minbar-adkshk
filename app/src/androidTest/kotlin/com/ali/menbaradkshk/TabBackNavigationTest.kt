@@ -9,7 +9,6 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
-import androidx.compose.ui.test.onAllNodes
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -44,19 +43,19 @@ class TabBackNavigationTest {
         return ActivityScenario.launch<MainActivity>(start)
     }
 
-    private fun hasText(label: String): Boolean = runCatching {
+    private fun appearsWithText(label: String): Boolean = runCatching {
         compose.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty()
     }.getOrDefault(false)
 
     private fun dismissOptionalUpdate() {
-        if (hasText("لاحقاً")) {
+        if (appearsWithText("لاحقاً")) {
             compose.onNodeWithText("لاحقاً").performClick()
             compose.waitForIdle()
         }
     }
 
     private fun waitForTabs() {
-        compose.waitUntil(15_000) { hasText("المكتبة") }
+        compose.waitUntil(15_000) { appearsWithText("المكتبة") }
         dismissOptionalUpdate()
     }
 
@@ -160,7 +159,7 @@ class TabBackNavigationTest {
             data = Uri.parse("minbar://adhkar")
         }
         ActivityScenario.launch<MainActivity>(intent).use { scenario ->
-            compose.waitUntil(15_000) { hasText("الأذكار") }
+            compose.waitUntil(15_000) { appearsWithText("الأذكار") }
             dismissOptionalUpdate()
             pressBack(scenario)
             compose.onNode(tab and hasText("الرئيسية")).assertIsSelected()
@@ -173,7 +172,7 @@ class TabBackNavigationTest {
             waitForTabs()
             clickTab("المكتبة")
             compose.waitUntil(20_000) {
-                hasText("لا توجد أقسام.") || hasText("المكتبة")
+                appearsWithText("لا توجد أقسام.") || appearsWithText("المكتبة")
             }
             val categoryNodes = compose.onAllNodesWithText("لا توجد أقسام.").fetchSemanticsNodes()
             if (categoryNodes.isNotEmpty()) {

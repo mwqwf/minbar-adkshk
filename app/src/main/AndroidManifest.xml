@@ -65,7 +65,9 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:supportsRtl="true"
         android:theme="@style/Theme.Minbar"
-        android:usesCleartextTraffic="false">
+        android:usesCleartextTraffic="false"
+        android:enableOnBackInvokedCallback="true"
+        tools:targetApi="33">
 
         <!-- MinbarApplication configures WorkManager with a JobScheduler ID range
              that cannot collide with the user-initiated download job. -->

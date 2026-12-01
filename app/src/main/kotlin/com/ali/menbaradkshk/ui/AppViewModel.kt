@@ -4,6 +4,7 @@ import android.app.Application
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.ali.menbaradkshk.data.AppConfigRepository
 import com.ali.menbaradkshk.data.ContentRepository
@@ -74,7 +75,11 @@ sealed interface Route {
     ) : Route
 }
 
-class AppViewModel(application: Application) : AndroidViewModel(application) {
+class AppViewModel(
+    application: Application,
+    savedStateHandle: SavedStateHandle,
+) : AndroidViewModel(application) {
+
     val store = LocalStore.get(application)
 
     /// طابع أول تثبيت — تُقصر عليه الإشعارات: لا يُعرض ما سبق وجود التطبيق.
@@ -95,9 +100,22 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         installedAtMs = { installedAtMs },
     )
 
-    private val backStack = mutableListOf<Route>()
-    private val _route = MutableStateFlow<Route>(Route.Home)
+    private val savedStateHandle = savedStateHandle
+    private val navigator = AppNavigator.restore(
+        savedStateHandle.get<String>(NAV_ROUTE_KEY),
+        savedStateHandle.get<Array<String>>(NAV_STACK_KEY),
+    )
+    private val _route = MutableStateFlow(navigator.route)
     val route: StateFlow<Route> = _route.asStateFlow()
+    private val _canGoBack = MutableStateFlow(navigator.canGoBack)
+    val canGoBack: StateFlow<Boolean> = _canGoBack.asStateFlow()
+
+    private fun publishNavigation() {
+        _route.value = navigator.route
+        _canGoBack.value = navigator.canGoBack
+        savedStateHandle[NAV_ROUTE_KEY] = navigator.route.encode()
+        savedStateHandle[NAV_STACK_KEY] = navigator.stackSnapshot().map { it.encode() }.toTypedArray()
+    }
 
     /// بثّ الإشعارات الحيّ (عام + خاص + قرارات المساهمات) — يغذّي الجرس والشاشة.
     val notifications: StateFlow<List<NotificationItem>> = notificationsRepository.stream()
@@ -863,8 +881,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun open(route: Route) {
         if (_route.value == route) return
-        backStack += _route.value
-        _route.value = route
+        navigator.open(route)
+        publishNavigation()
         when (route) {
             Route.Notifications -> {
                 // الالتقاط قبل التحديث شرط تمييز «الجديد» في الشاشة.
@@ -889,18 +907,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     /// يستبدل المسار الحالي دون لمس مكدّس الرجوع — لاستهلاك معاملات تُنفَّذ
     /// مرة واحدة فقط (مثل `startAtMs` القادم من رابط «لحظة»).
     fun replaceRoute(route: Route) {
-        _route.value = route
+        navigator.replace(route)
+        publishNavigation()
     }
 
     fun openRoot(route: Route) {
-        backStack.clear()
-        _route.value = route
+        navigator.openRoot(route)
+        publishNavigation()
     }
 
     fun back(): Boolean {
-        val previous = backStack.removeLastOrNull() ?: return false
-        _route.value = previous
-        return true
+        val moved = navigator.back()
+        publishNavigation()
+        return moved
     }
 
     fun openSettings() {

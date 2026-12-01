@@ -319,9 +319,13 @@ fun MinbarApp(vm: AppViewModel, requestNotifications: () -> Unit) {
         )
         if (result == SnackbarResult.ActionPerformed) vm.playback.retry()
     }
-    // ⚠️ `back()` تُرجع false على مكدّس فارغ ولا تفعل شيئاً — فكان الزرّ
-    // يُبتلع ويعلق المستخدم في شاشة غير جذرية. الرجوع إلى الرئيسية مخرج مضمون.
-    BackHandler(enabled = !isRoot) {
+    // ⚠️ سابقاً كان المعالج يُعطَّل على كل تبويب جذري (`!isRoot`)، فيخرج
+    // النظام من التطبيق عند الرجوع من المكتبة أو المصحف أو الأذكار لأن
+    // `openRoot` كان يفرّغ المكدّس. صار المعالج يعمل ما دام الرجوع ممكناً
+    // (شاشة فرعيّة أو تاريخ تبويبات)، ويُعطَّل في الرئيسية فقط ليظهر
+    // رجوع النظام التنبّئي إلى سطح المكتب.
+    val canGoBack by vm.canGoBack.collectAsState()
+    BackHandler(enabled = canGoBack) {
         if (!vm.back()) vm.openRoot(Route.Home)
     }
     // 🗂️ الإعدادات — درج جانبي حقيقي (بنمط تويتر/تلجرام): يُفتح بزرّه في

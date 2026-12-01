@@ -6,7 +6,7 @@
 ## الإصدار
 | الملف | الحزمة | versionCode | versionName |
 |---|---|---|---|
-| `app/build.gradle.kts` | `com.ali.menbaradkshk` | 49 | 2.10.7 |
+| `app/build.gradle.kts` | `com.ali.menbaradkshk` | 50 | 2.10.8 |
 
 ## وحدات Gradle
 `:app` · `:$pack`
@@ -15,17 +15,17 @@
 | المجلد | الملفات |
 |---|---|
 | `.agents/` | 26 |
-| `.github/` | 7 |
-| `app/` | 370 |
+| `.github/` | 9 |
+| `app/` | 371 |
 | `core_pack/` | 2 |
-| `docs/` | 6 |
+| `docs/` | 7 |
 | `gradle/` | 2 |
 | `moderator/` | 104 |
 | `more_pack/` | 2 |
 | `rest_pack/` | 2 |
-| `tools/` | 24 |
+| `tools/` | 25 |
 
-## سير العمل (6)
+## سير العمل (7)
 | الملف | الاسم | المحفّزات | الجدول (cron UTC) | المشغّل |
 |---|---|---|---|---|
 | `bundle-with-assets.yml` | bundle-with-assets | push, workflow_dispatch | — | ubuntu |
@@ -34,9 +34,10 @@
 | `play-vitals.yml` | play-vitals | push, schedule, workflow_dispatch | 47 3 * * * | ubuntu |
 | `pr-check.yml` | pr-check | pull_request | — | ubuntu |
 | `project-index.yml` | project-index | push, workflow_dispatch | — | ubuntu |
+| `store-screenshots.yml` | store-screenshots | workflow_dispatch | — | ubuntu |
 
 ## المهارات (6) — `.agents/skills/` (و`.claude/skills/` روابط لها)
 `android-engineering` (مركزية) · `arabic-text-integrity` (مركزية) · `engineering-discipline` (مركزية) · `google-play` (مركزية) · `minbar-platform` (مركزية) · `mwqwf-workflow` (مركزية)
 
 ## وثائق `docs/`
-[`CLOUD-SESSION.md`](CLOUD-SESSION.md) · [`NOW.md`](NOW.md) · [`OWNER_AUDIT_2026-10-02.md`](OWNER_AUDIT_2026-10-02.md) · [`PROJECT_STATE.md`](PROJECT_STATE.md)
+[`CLOUD-SESSION.md`](CLOUD-SESSION.md) · [`GOOGLE_SIGNIN_CHECKLIST.md`](GOOGLE_SIGNIN_CHECKLIST.md) · [`NOW.md`](NOW.md) · [`OWNER_AUDIT_2026-10-02.md`](OWNER_AUDIT_2026-10-02.md) · [`PROJECT_STATE.md`](PROJECT_STATE.md)

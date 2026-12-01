@@ -63,7 +63,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ali.menbaradkshk.media.PlaybackUiState
 import com.ali.menbaradkshk.util.formatDuration
@@ -193,19 +192,23 @@ fun DownloadsScreen(vm: AppViewModel) {
             item {
                 Card(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)) {
                     Column(Modifier.padding(14.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                when {
-                                    state.paused ->
-                                        "التحميل موقوف مؤقّتاً — «${state.label}» يُستأنف من حيث توقّف"
-                                    state.waitingForNetwork ->
-                                        "بانتظار عودة الاتصال لاستئناف «${state.label}»…"
-                                    else ->
-                                        "جارٍ تحميل «${state.label}» — ${state.done}/${state.total}"
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.weight(1f),
-                            )
+                        Text(
+                            when {
+                                state.paused ->
+                                    "التحميل موقوف مؤقّتاً — «${state.label}» يُستأنف من حيث توقّف"
+                                state.waitingForNetwork ->
+                                    "بانتظار عودة الاتصال لاستئناف «${state.label}»…"
+                                else ->
+                                    "جارٍ تحميل «${state.label}» — ${state.done}/${state.total}"
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             DownloadQueueControls(vm)
                         }
                         if (state.currentTitle.isNotBlank() && !state.waitingForNetwork) {
@@ -213,8 +216,7 @@ fun DownloadsScreen(vm: AppViewModel) {
                                 state.currentTitle,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth(),
                             )
                         }
                         // عدّاد البايتات: `done/total` وحدها تعني «الدروس
@@ -267,60 +269,67 @@ fun DownloadsScreen(vm: AppViewModel) {
                 items(lessons, key = { it.id }) { lesson ->
                     val duration = lesson.durationMs.takeIf { it > 0L } ?: (durations[lesson.id] ?: 0L)
                     Card(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
-                        ListItem(
-                            modifier = Modifier.clickable { vm.openPlayer(lesson, items) },
-                            leadingContent = {
+                        Column(
+                            modifier = Modifier
+                                .clickable { vm.openPlayer(lesson, items) }
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                lesson.displayTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            if (duration > 0L) Text(formatDuration(duration))
+                            // شارة المنزَّل تلقائياً: سطر واحد يشرح أنه
+                            // قد يُخلى عند ضيق المساحة، و«تثبيت» بنقرة
+                            // يحوّله يدويّاً فلا يُمَسّ — بلا حوارات.
+                            // حالة قابلة للتغيير: كتابة الفهرس الجانبي
+                            // «هادئة» لا ترفع revision، فبِلاها كانت
+                            // الشارة تبقى بعد «تثبيت» وكأنّ الزرّ معطّل.
+                            var isAuto by remember(revision, lesson.id) {
+                                mutableStateOf(
+                                    vm.store.downloadMeta(lesson.id)?.optString("src") == "auto",
+                                )
+                            }
+                            if (isAuto) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        "تلقائي · يُخلى عند الحاجة",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    TextButton(
+                                        onClick = {
+                                            val path = downloadsMap[lesson.id]
+                                            vm.store.setDownloadMeta(
+                                                lesson.id,
+                                                vm.store.downloadSha(lesson.id),
+                                                "manual",
+                                                path?.let { java.io.File(it).length() } ?: 0L,
+                                            )
+                                            isAuto = false
+                                        },
+                                    ) { Text("تثبيت", style = MaterialTheme.typography.labelSmall) }
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
                                 Box(
                                     modifier = Modifier.size(40.dp).background(GreenBrand, CircleShape),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(Icons.Filled.DownloadDone, null, tint = Color.White)
                                 }
-                            },
-                            headlineContent = { Text(lesson.displayTitle, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                            supportingContent = {
-                                Column {
-                                    if (duration > 0L) Text(formatDuration(duration))
-                                    // شارة المنزَّل تلقائياً: سطر واحد يشرح أنه
-                                    // قد يُخلى عند ضيق المساحة، و«تثبيت» بنقرة
-                                    // يحوّله يدويّاً فلا يُمَسّ — بلا حوارات.
-                                    // حالة قابلة للتغيير: كتابة الفهرس الجانبي
-                                    // «هادئة» لا ترفع revision، فبِلاها كانت
-                                    // الشارة تبقى بعد «تثبيت» وكأنّ الزرّ معطّل.
-                                    var isAuto by remember(revision, lesson.id) {
-                                        mutableStateOf(
-                                            vm.store.downloadMeta(lesson.id)?.optString("src") == "auto",
-                                        )
-                                    }
-                                    if (isAuto) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text(
-                                                "تلقائي · يُخلى عند الحاجة",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                            TextButton(
-                                                onClick = {
-                                                    val path = downloadsMap[lesson.id]
-                                                    vm.store.setDownloadMeta(
-                                                        lesson.id,
-                                                        vm.store.downloadSha(lesson.id),
-                                                        "manual",
-                                                        path?.let { java.io.File(it).length() } ?: 0L,
-                                                    )
-                                                    isAuto = false
-                                                },
-                                            ) { Text("تثبيت", style = MaterialTheme.typography.labelSmall) }
-                                        }
-                                    }
-                                }
-                            },
-                            trailingContent = {
+                                Spacer(Modifier.weight(1f))
                                 IconButton(onClick = { deleteTarget = lesson }) {
                                     Icon(Icons.Filled.Delete, contentDescription = "حذف", tint = MaterialTheme.colorScheme.error)
                                 }
-                            },
-                        )
+                            }
+                        }
                     }
                 }
             }

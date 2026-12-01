@@ -15,7 +15,7 @@
 | المجلد | الملفات |
 |---|---|
 | `.agents/` | 26 |
-| `.github/` | 8 |
+| `.github/` | 7 |
 | `app/` | 352 |
 | `core_pack/` | 2 |
 | `docs/` | 5 |
@@ -23,14 +23,13 @@
 | `moderator/` | 102 |
 | `more_pack/` | 2 |
 | `rest_pack/` | 2 |
-| `tools/` | 25 |
+| `tools/` | 24 |
 
-## سير العمل (7)
+## سير العمل (6)
 | الملف | الاسم | المحفّزات | الجدول (cron UTC) | المشغّل |
 |---|---|---|---|---|
 | `bundle-with-assets.yml` | bundle-with-assets | push, workflow_dispatch | — | ubuntu |
 | `emulator-check.yml` | emulator-check | pull_request, workflow_dispatch | — | ubuntu |
-| `play-reviews.yml` | play-reviews | workflow_dispatch | — | ubuntu |
 | `play-status.yml` | play-status | schedule, workflow_dispatch | 17 3 * * * | ubuntu |
 | `play-vitals.yml` | play-vitals | push, schedule, workflow_dispatch | 47 3 * * * | ubuntu |
 | `pr-check.yml` | pr-check | pull_request | — | ubuntu |

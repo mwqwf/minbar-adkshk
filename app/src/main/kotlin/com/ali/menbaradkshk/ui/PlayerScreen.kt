@@ -126,7 +126,6 @@ import com.ali.menbaradkshk.data.LocalStore
 import com.ali.menbaradkshk.media.PlaybackUiState
 import com.ali.menbaradkshk.util.formatDuration
 import com.ali.menbaradkshk.util.lessonShareLink
-import com.ali.menbaradkshk.util.lessonShareText
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -197,18 +196,16 @@ fun PlayerScreen(
     /// (سلوك الأصل). التفاصيل في `shareLessonPayload`.
     fun share(l: Lesson) {
         val posSec = if (active) playback.positionMs / 1_000L else 0L
-        val text = lessonShareText(
+        val at = if (posSec > 10) posSec else null
+        shareLessonPayload(
+            context,
+            vm,
             l,
-            content.categoryById[l.categoryId]?.name,
-            content.subcategoryById[l.subcategoryId]?.name,
-            if (posSec > 10) posSec else null,
-            momentLabel = if (posSec > 10) {
-                "من الدقيقة ${posSec / 60}:${(posSec % 60).toString().padStart(2, '0')}"
-            } else {
-                null
-            },
+            categoryName = content.categoryById[l.categoryId]?.name,
+            subcategoryName = content.subcategoryById[l.subcategoryId]?.name,
+            startAtSeconds = at,
+            momentLabel = at?.let { "من الدقيقة ${it / 60}:${(it % 60).toString().padStart(2, '0')}" },
         )
-        shareLessonPayload(context, vm, l, text)
     }
 
     Scaffold(

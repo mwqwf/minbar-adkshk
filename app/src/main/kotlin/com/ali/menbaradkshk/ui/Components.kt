@@ -73,13 +73,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.FileProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ali.menbaradkshk.data.Lesson
 import com.ali.menbaradkshk.media.PlaybackUiState
+import com.ali.menbaradkshk.util.ShareableFile
 import com.ali.menbaradkshk.util.formatDuration
-import com.ali.menbaradkshk.util.lessonShareText
+import com.ali.menbaradkshk.util.lessonWithExplainedPagePayload
+import com.ali.menbaradkshk.util.planLessonWithPageShare
+import com.ali.menbaradkshk.util.shareCacheDir
+import com.ali.menbaradkshk.util.stageExplainedPageImage
+import com.ali.menbaradkshk.util.startLessonWithPageShare
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -1118,12 +1122,13 @@ private fun shareLesson(
     lesson: Lesson,
 ) {
     val state = vm.content.state.value
-    val text = lessonShareText(
+    shareLessonPayload(
+        context,
+        vm,
         lesson,
-        state.categoryById[lesson.categoryId]?.name,
-        state.subcategoryById[lesson.subcategoryId]?.name,
+        categoryName = state.categoryById[lesson.categoryId]?.name,
+        subcategoryName = state.subcategoryById[lesson.subcategoryId]?.name,
     )
-    shareLessonPayload(context, vm, lesson, text)
 }
 
 /**
@@ -1139,53 +1144,67 @@ fun shareLessonPayload(
     context: android.content.Context,
     vm: AppViewModel,
     lesson: Lesson,
-    text: String,
+    categoryName: String? = null,
+    subcategoryName: String? = null,
+    startAtSeconds: Long? = null,
+    momentLabel: String? = null,
 ) {
-    fun textIntent() = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_TEXT, text)
-    }
-
-    fun startChooser(intent: Intent) {
-        runCatching {
-            context.startActivity(Intent.createChooser(intent, "مشاركة الدرس"))
-        }.onFailure {
-            runCatching {
-                context.startActivity(Intent.createChooser(textIntent(), "مشاركة الدرس"))
-            }
-        }
-    }
-
-    // ⚠️ تجهيز نسخة المشاركة **نسخُ ملفّ صوتيّ كامل**، وكان يجري على خيط
-    // الواجهة فيجمّد التطبيق (ANR) عند مشاركة درس منزَّل — والدرس قد يبلغ
-    // عشرات الميغابايتات. النسخ في `Dispatchers.IO` وفتح المُختار وحده على
-    // الخيط الرئيسي، ولا يجوز إرجاع النسخ إليه.
+    // ⚠️ تجهيز المشاركة (نسخ الصوت وصور الصفحات) كان يجري على خيط الواجهة
+    // فيجمّد التطبيق. النسخ في `Dispatchers.IO` وفتح المُختار وحده على
+    // الخيط الرئيسي.
     vm.viewModelScope.launch {
-        val fileIntent = withContext(Dispatchers.IO) {
-            runCatching {
+        val prepared = withContext(Dispatchers.IO) {
+            val transcript = runCatching { vm.transcripts.fetch(lesson.id) }.getOrNull()
+            if (transcript != null) {
+                runCatching { vm.transcripts.ensurePageImages(transcript) }
+            }
+            val text = lessonWithExplainedPagePayload(
+                lesson,
+                transcript,
+                categoryName = categoryName,
+                subcategoryName = subcategoryName,
+                startAtSeconds = startAtSeconds,
+                momentLabel = momentLabel,
+            )
+            val shareDir = shareCacheDir(context)
+            val pages = transcript?.imageUrls.orEmpty().mapIndexedNotNull { index, url ->
+                val source = vm.transcripts.localPageFile(url) ?: return@mapIndexedNotNull null
+                stageExplainedPageImage(
+                    shareDir,
+                    source,
+                    "${lesson.displayTitle} — صفحة ${index + 1}",
+                )
+            }
+            val audio = runCatching {
                 val path = vm.store.localAudioPath(lesson.id) ?: return@runCatching null
                 val file = java.io.File(path)
                 if (!file.isFile || file.length() <= 0L) return@runCatching null
-                // الملفّ المخزَّن اسمه معرّف داخلي بامتداد قد يكون غريباً (`.ogx`
-                // مثلاً، وهو Ogg لكن واتساب لا يعرفه فيعامله ملفّاً عامّاً). نضع نسخةً
-                // للمشاركة باسم الدرس وامتداد قياسيّ — المستقبِل يرى اسماً مفهوماً
-                // ويتعرّف على الصوت.
                 val shared = shareableCopy(context, file, lesson.displayTitle) ?: file
-                val uri = FileProvider.getUriForFile(
-                    context,
-                    "${context.packageName}.fileprovider",
-                    shared,
-                )
-                Intent(Intent.ACTION_SEND).apply {
-                    type = audioMimeOf(shared.name)
-                    putExtra(Intent.EXTRA_STREAM, uri)
-                    putExtra(Intent.EXTRA_TEXT, text)
-                    putExtra(Intent.EXTRA_SUBJECT, lesson.displayTitle)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
+                ShareableFile(shared, audioMimeOf(shared.name))
             }.getOrNull()
+            val plan = planLessonWithPageShare(
+                text = text,
+                subject = lesson.displayTitle,
+                pageImages = pages,
+                audio = audio,
+            )
+            text to plan
         }
-        startChooser(fileIntent ?: textIntent())
+        runCatching {
+            startLessonWithPageShare(context, prepared.second, prepared.first)
+        }.onFailure {
+            runCatching {
+                context.startActivity(
+                    Intent.createChooser(
+                        Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, prepared.first)
+                        },
+                        "مشاركة الدرس",
+                    ),
+                )
+            }
+        }
     }
 }
 

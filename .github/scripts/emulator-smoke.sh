@@ -48,3 +48,5 @@ instrument() {
 instrument com.ali.menbaradkshk.ModeratorEntryTest 'OK (2 tests)'
 instrument com.ali.menbaradkshk.ListenerMediaDeviceTest 'OK (1 test)'
 instrument com.ali.menbaradkshk.AdminLoginLeaveTest 'OK (1 test)'
+instrument com.ali.menbaradkshk.TranscriptShareActionsTest 'OK (3 tests)'
+instrument com.ali.menbaradkshk.TabBackNavigationTest 'OK (8 tests)'

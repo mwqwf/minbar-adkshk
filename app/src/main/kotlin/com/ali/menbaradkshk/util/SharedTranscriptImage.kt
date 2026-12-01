@@ -50,7 +50,7 @@ internal fun ownedSharedTranscriptImageType(directory: File, candidate: File): S
     return type?.takeIf { it.extension == candidate.extension }
 }
 
-private fun identifySharedTranscriptImage(file: File): SharedTranscriptImageType? =
+internal fun identifySharedTranscriptImage(file: File): SharedTranscriptImageType? =
     RandomAccessFile(file, "r").use { source ->
         val size = source.length()
         if (size < 12) return null

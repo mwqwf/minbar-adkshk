@@ -1,0 +1,24 @@
+# ملف الأداء الأساسي (Baseline Profile) لمسار الإقلاع: ينسخه AGP إلى الحزمة
+# فيصرّف ART هذه الأصناف مسبقاً عند التثبيت بدل تفسيرها أوّل تشغيل.
+# يكتبه R8 مع إعادة التسمية تلقائياً. مكتبات AndroidX/Compose/Media3 تشحن ملفاتها بنفسها.
+# مكتوب يدوياً لمسار الإقلاع المعروف (تطبيق ← نشاط ← سمة ← واجهة رئيسية ← مخزن محلي ← خدمة تشغيل).
+HSPLcom/ali/menbaradkshk/MinbarApplication;->**(**)**
+Lcom/ali/menbaradkshk/MinbarApplication;
+HSPLcom/ali/menbaradkshk/MinbarApplication$Companion;->**(**)**
+Lcom/ali/menbaradkshk/MinbarApplication$Companion;
+HSPLcom/ali/menbaradkshk/MainActivity;->**(**)**
+Lcom/ali/menbaradkshk/MainActivity;
+HSPLcom/ali/menbaradkshk/ui/MinbarAppKt;->**(**)**
+Lcom/ali/menbaradkshk/ui/MinbarAppKt;
+HSPLcom/ali/menbaradkshk/ui/ThemeKt;->**(**)**
+Lcom/ali/menbaradkshk/ui/ThemeKt;
+HSPLcom/ali/menbaradkshk/ui/AppViewModel;->**(**)**
+Lcom/ali/menbaradkshk/ui/AppViewModel;
+HSPLcom/ali/menbaradkshk/data/LocalStore;->**(**)**
+Lcom/ali/menbaradkshk/data/LocalStore;
+HSPLcom/ali/menbaradkshk/data/ContentRepository;->**(**)**
+Lcom/ali/menbaradkshk/data/ContentRepository;
+HSPLcom/ali/menbaradkshk/media/PlaybackService;->**(**)**
+Lcom/ali/menbaradkshk/media/PlaybackService;
+HSPLcom/ali/menbaradkshk/media/PlaybackController;->**(**)**
+Lcom/ali/menbaradkshk/media/PlaybackController;

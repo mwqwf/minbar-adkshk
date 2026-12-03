@@ -40,6 +40,6 @@ jobs:
         with:
           python-version: "3.12"
       - name: تثبيت faster-whisper
-        run: pip install --quiet faster-whisper==1.1.1
+        run: pip install --quiet faster-whisper==1.1.1 requests
       - name: التفريغ
         run: python3 tools/transcribe/run.py ops/transcribe/jobs.json ${{ matrix.g }}

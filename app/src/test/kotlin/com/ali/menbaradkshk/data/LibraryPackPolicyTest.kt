@@ -5,6 +5,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LibraryPackPolicyTest {
+    @Test fun playFetchIsOffOnAndroid14AndLaterToAvoidUntypedExtractionService() {
+        assertTrue(LibraryPackPolicy.fetchSupported(33))
+        assertFalse(LibraryPackPolicy.fetchSupported(34))
+        assertFalse(LibraryPackPolicy.fetchSupported(36))
+        assertTrue(LibraryPackPolicy.fetchSupported(36, localTesting = true))
+    }
+
     @Test fun defaultAutomaticallyFetchesOnlyInForeground() {
         assertEquals(LibraryPackMode.AUTOMATIC, LibraryPackMode.restore(""))
         assertTrue(LibraryPackPolicy.canFetch(LibraryPackMode.AUTOMATIC, foreground = true, explicit = false))

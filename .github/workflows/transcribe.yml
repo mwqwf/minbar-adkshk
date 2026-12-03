@@ -39,7 +39,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: تثبيت ffmpeg
+        run: sudo apt-get install -y -qq ffmpeg > /dev/null
       - name: تثبيت faster-whisper
-        run: pip install --quiet faster-whisper==1.2.1 "av==14.4.0" requests
+        run: pip install --quiet faster-whisper==1.2.1 requests
       - name: التفريغ
-        run: python3 -c "import av;print(\"av\",av.__version__)" && python3 tools/transcribe/run.py ops/transcribe/jobs.json ${{ matrix.g }}
+        run: python3 tools/transcribe/run.py ops/transcribe/jobs.json ${{ matrix.g }}

@@ -5,6 +5,7 @@
 كلّ درس: تنزيل الصوت ← تفريغ بمقاطع زمنيّة ← سطر `@@T <id> <json>`.
 """
 import json, os, subprocess, sys, time
+import numpy as np
 
 jobs = json.load(open(sys.argv[1], encoding="utf-8"))
 group = jobs[int(sys.argv[2])]
@@ -18,8 +19,11 @@ for item in group:
     src = f"work/{lid}.src"
     t0 = time.time()
     subprocess.run(["curl", "-fsSL", "--retry", "4", "-o", src, url], check=True)
+    raw = subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-i", src, "-f", "f32le", "-ac", "1", "-ar", "16000", "-"],
+                         check=True, stdout=subprocess.PIPE).stdout
+    audio = np.frombuffer(raw, dtype=np.float32)
     segs, info = model.transcribe(
-        src, language="ar", beam_size=5, vad_filter=True,
+        audio, language="ar", beam_size=5, vad_filter=True,
         condition_on_previous_text=False, temperature=0.0,
     )
     out = [{"s": round(s.start, 1), "e": round(s.end, 1), "t": s.text.strip()} for s in segs]

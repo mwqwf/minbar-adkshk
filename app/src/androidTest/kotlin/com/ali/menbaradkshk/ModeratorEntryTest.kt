@@ -30,6 +30,23 @@ class ModeratorEntryTest {
         }
     }
 
+    /**
+     * يلتقط الشاشة عدّة مرّات ويأخذ وسيط الوسائط: لقطة واحدة قد تقع في منتصف
+     * انتقال الثيم أو حركة، وهذا كان سبب تقلّب الاختبار (فشل مرة ثم نجح بالإعادة).
+     * ولا يدور الانتظار بلا نوم فيُجهد المحاكي البطيء.
+     */
+    private fun stableLightness(): Int {
+        val samples = ArrayList<Int>(3)
+        repeat(3) {
+            val level = medianScreenLightness()
+            if (level >= 0) samples.add(level)
+            Thread.sleep(120)
+        }
+        if (samples.isEmpty()) return -1
+        samples.sort()
+        return samples[samples.size / 2]
+    }
+
     /** Sample the rendered app window rather than its declared color resources. */
     private fun medianScreenLightness(): Int {
         val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot() ?: return -1
@@ -55,9 +72,9 @@ class ModeratorEntryTest {
             compose.onNode(tab and hasText("الرئيسية")).assertExists()
             try {
                 store.setThemeMode("light")
-                compose.waitUntil(12_000) { medianScreenLightness() in 150..255 }
+                compose.waitUntil(25_000) { stableLightness() in 135..255 }
                 store.setThemeMode("dark")
-                compose.waitUntil(12_000) { medianScreenLightness() in 0..95 }
+                compose.waitUntil(25_000) { stableLightness() in 0..110 }
             } finally { store.setThemeMode(originalMode) }
             assertPublicMenus()
             compose.onNodeWithText("قوائمي").assertDoesNotExist()

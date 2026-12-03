@@ -40,6 +40,6 @@ jobs:
         with:
           python-version: "3.12"
       - name: تثبيت faster-whisper
-        run: pip install --quiet faster-whisper==1.2.1 requests
+        run: pip install --quiet faster-whisper==1.2.1 "av==14.4.0" requests
       - name: التفريغ
-        run: python3 tools/transcribe/run.py ops/transcribe/jobs.json ${{ matrix.g }}
+        run: python3 -c "import av;print(\"av\",av.__version__)" && python3 tools/transcribe/run.py ops/transcribe/jobs.json ${{ matrix.g }}

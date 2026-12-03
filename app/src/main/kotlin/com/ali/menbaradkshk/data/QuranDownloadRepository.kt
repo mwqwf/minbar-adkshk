@@ -9,6 +9,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -63,7 +64,7 @@ class QuranDownloadRepository private constructor(context: Context) {
     private fun purge(block: () -> Unit) {
         ioScope.launch {
             block()
-            _revision.value++
+            _revision.update { it + 1 }
         }
     }
 
@@ -152,7 +153,7 @@ class QuranDownloadRepository private constructor(context: Context) {
                 if (!(target.isFile && target.length() > 0L)) fetchWithRetry(url, target)
                 _progress.value = Progress(reciter.id, surahNumber, i + 1, urls.size)
             }
-            _revision.value++
+            _revision.update { it + 1 }
         } finally {
             _progress.value = null
         }
@@ -226,10 +227,10 @@ class QuranDownloadRepository private constructor(context: Context) {
                 }
                 _pageProgress.value = PageProgress(page, total)
             }
-            _revision.value++
+            _revision.update { it + 1 }
         } finally {
             _pageProgress.value = null
-            _revision.value++
+            _revision.update { it + 1 }
         }
     }
 

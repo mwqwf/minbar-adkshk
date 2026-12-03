@@ -24,7 +24,8 @@ for item in group:
     audio = np.frombuffer(raw, dtype=np.float32)
     segs, info = model.transcribe(
         audio, language="ar", beam_size=5, vad_filter=True,
-        condition_on_previous_text=False, temperature=0.0,
+        condition_on_previous_text=False, temperature=(0.0, 0.2, 0.4),
+        compression_ratio_threshold=2.0, no_repeat_ngram_size=5, repetition_penalty=1.1,
     )
     out = [{"s": round(s.start, 1), "e": round(s.end, 1), "t": s.text.strip()} for s in segs]
     print("@@T", lid, json.dumps({"dur": round(info.duration, 1), "segs": out}, ensure_ascii=False), flush=True)

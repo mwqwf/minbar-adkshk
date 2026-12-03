@@ -294,7 +294,7 @@ class ContentRepository internal constructor(
             // الخادم عن ساعة الجهاز — وإعادة حذف ما ليس موجوداً لا تضرّ.
             setDeleteMark(now - DELETE_MARK_BACKOFF_MS)
             // تنظيف الملفات اليتيمة لدروس أُزيلت من الخادم.
-            store.pruneDownloads(lessons.map(Lesson::id).toSet())
+            store.pruneForCatalog(lessons.map(Lesson::id).toSet())
             // 🎁 حزم أصول Play: ما وصل منها يُسجَّل منزَّلاً قبل أن يطلبه المحرّك من R2.
             runCatching { bootIo.seed(lessons) }
             _state.value = ContentState(
@@ -655,7 +655,7 @@ class ContentRepository internal constructor(
             store.setLastSyncMs(now)
             saveMarks(server)
             setDeleteMark(now - DELETE_MARK_BACKOFF_MS)
-            store.pruneDownloads(lessons.map(Lesson::id).toSet())
+            store.pruneForCatalog(lessons.map(Lesson::id).toSet())
             // 🎁 حزم أصول Play: ما وصل منها يُسجَّل منزَّلاً قبل أن يطلبه المحرّك من R2.
             runCatching { bootIo.seed(lessons) }
             _state.value = ContentState(

@@ -272,7 +272,8 @@ class PlaybackService : MediaSessionService() {
         storeScope.launch {
             val loaded = LocalStore.get(this@PlaybackService)
             store = loaded
-            networkSources.attachCache(MinbarApplication.mediaCache(this@PlaybackService))
+            // فهرس كاش تالف أو قرص ممتلئ لا يُسقط العملية: التشغيل يعمل بلا كاش.
+            runCatching { networkSources.attachCache(MinbarApplication.mediaCache(this@PlaybackService)) }
             kotlinx.coroutines.withContext(Dispatchers.Main.immediate) {
                 if (::player.isInitialized) {
                     player.setPlaybackSpeed(loaded.playbackSpeed().toFloat())

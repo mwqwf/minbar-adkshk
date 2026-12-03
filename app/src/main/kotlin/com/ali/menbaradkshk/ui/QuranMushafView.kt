@@ -121,6 +121,13 @@ fun QuranMushafView(
             .collect { settled(it + 1) }
     }
 
+    // 📖 **السحب عند حافّة الصفحة المكبَّرة يقلبها** (كما في «مصحفك»): كان التكبير يبتلع السحب كلّه،
+    // فمن كبّر ليقرأ يصغّر أوّلاً ثم يقلّب ثم يكبّر من جديد. والجهة عربيّة: السحب يميناً إلى التالية.
+    val edgePage: (Boolean) -> Unit = { next ->
+        val target = (state.currentPage + if (next) 1 else -1).coerceIn(0, state.pageCount - 1)
+        if (target != state.currentPage) scope.launch { runCatching { state.animateScrollToPage(target) } }
+    }
+
     HorizontalPager(
         state = state,
         modifier = modifier.fillMaxSize(),
@@ -141,6 +148,7 @@ fun QuranMushafView(
             localPath = localPage(index + 1),
             onAyahTap = onAyahTap,
             onChromeToggle = onChromeToggle,
+            onEdgePage = edgePage,
         )
     }
 }
@@ -156,6 +164,8 @@ private fun MushafPage(
     localPath: String?,
     onAyahTap: (Int) -> Unit,
     onChromeToggle: () -> Unit,
+    /// السحب وراء حافّة الصفحة المكبَّرة: `true` = التالية — انظر [MushafZoom.edgeFlip].
+    onEdgePage: (Boolean) -> Unit,
 ) {
     // 🔍 التكبير — قيمتان لا أكثر: مقياس وإزاحة، وتعودان إلى الأصل مع كل
     // صفحة جديدة فلا يجد القارئ نفسه في زاوية صفحة لم يكبّرها.
@@ -163,22 +173,31 @@ private fun MushafPage(
     var offset by remember(pageNumber) { androidx.compose.runtime.mutableStateOf(Offset.Zero) }
     /// مقاس صندوق الصفحة — يلزم لتقييد السحب، ولا يُعرف إلا بعد القياس.
     var boxSize by remember(pageNumber) { androidx.compose.runtime.mutableStateOf(IntSize.Zero) }
+    /// ما سُحب **وراء** الحافّة في الإيماءة الجارية (بكسل، بإشارته) — عدّادٌ لا حالةٌ مرسومة.
+    val edgePull = remember(pageNumber) { floatArrayOf(0f) }
+    val edgeCb by rememberUpdatedState(onEdgePage)
     val transform = rememberTransformableState { zoomChange, panChange, _ ->
-        scale = (scale * zoomChange).coerceIn(1f, 4f)
+        scale = MushafZoom.zoom(scale, zoomChange)
         // ⚠️ **السحب مقيَّد بحدود ما زاد عن الصندوق**: كان بلا قيد، فتُدفع
         // الصفحة كلّها خارج الشاشة ويبقى المستخدم أمام مستطيل فارغ — ولا
         // مخرج له، لأنّ النقرة المزدوجة للإرجاع تقع على الصندوق المُزاح نفسه
         // فلا تُصيبه بعد خروجه. والحدّ هو نصف ما فاض عن الصندوق في كل جهة.
-        val maxX = (scale - 1f) * boxSize.width / 2f
-        val maxY = (scale - 1f) * boxSize.height / 2f
         // بلا تكبير لا إزاحة: وإلّا انزلقت الصفحة عن مكانها بلمسة عابرة.
-        offset = if (scale <= 1f) {
+        offset = if (scale <= MushafZoom.MIN) {
+            edgePull[0] = 0f
             Offset.Zero
         } else {
-            Offset(
-                (offset.x + panChange.x).coerceIn(-maxX, maxX),
-                (offset.y + panChange.y).coerceIn(-maxY, maxY),
-            )
+            val wantX = offset.x + panChange.x
+            val x = MushafZoom.clampPan(wantX, scale, boxSize.width)
+            // 📖 ما فاض عن الحافّة يُجمع في جهته، وأيّ رجوعٍ أو ضمّةٍ بإصبعين يصفّره.
+            edgePull[0] = MushafZoom.edgePull(edgePull[0], wantX - x, zoomChange)
+            Offset(x, MushafZoom.clampPan(offset.y + panChange.y, scale, boxSize.height))
+        }
+        MushafZoom.edgeFlip(edgePull[0], boxSize.width)?.let { next ->
+            edgePull[0] = 0f
+            scale = MushafZoom.MIN
+            offset = Offset.Zero
+            edgeCb(next)
         }
     }
 
@@ -236,7 +255,15 @@ private fun MushafPage(
                 .mushafPageChrome(paper.layout, androidx.compose.ui.graphics.Color(paper.paper), androidx.compose.ui.graphics.Color(paper.frameColor), paper.isDark)
                 // المقاس المقيس هنا هو مرجع تقييد السحب أعلاه — بعد النسبة
                 // وقبل الطبقة المحوَّلة (التحويل لا يمسّ مقاس التخطيط).
-                .onSizeChanged { boxSize = it }
+                .onSizeChanged {
+                    boxSize = it
+                    // التدوير لا يعيد إنشاء الشاشة فتبقى إزاحة التكبير: تُقيَّد بالحدّ الجديد ويُصفَّر عدّاد سحب الحافّة،
+                    // وإلّا عُدّ الفائض القديم كلّه سحباً وراء الحافّة فقُلبت الصفحة بلا قصد.
+                    if (scale > MushafZoom.MIN) {
+                        offset = Offset(MushafZoom.clampPan(offset.x, scale, it.width), MushafZoom.clampPan(offset.y, scale, it.height))
+                        edgePull[0] = 0f
+                    }
+                }
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale
@@ -252,11 +279,12 @@ private fun MushafPage(
                         // الناس من الصور، أوضح من إصبعين لكبير السنّ، ولا
                         // تنازع المقلِّب على السحب.
                         onDoubleTap = {
-                            if (scale > 1f) {
-                                scale = 1f
+                            edgePull[0] = 0f
+                            if (scale > MushafZoom.MIN) {
+                                scale = MushafZoom.MIN
                                 offset = Offset.Zero
                             } else {
-                                scale = 2.5f
+                                scale = MushafZoom.DOUBLE_TAP
                             }
                         },
                         onTap = { position ->

@@ -340,6 +340,7 @@ class LocalStore private constructor(context: Context) {
                 }
             }
         }
+        sweepUnindexedAudio()
         val orphans = downloads().filterKeys { it !in validIds && (!spareBundled || !isBundledDownload(it)) }
         if (orphans.isEmpty()) return 0
         // ⛔ ملفّات حزم المتجر تُستثنى من الحذف: نُسقط قيدها من الفهرس فقط.
@@ -353,6 +354,32 @@ class LocalStore private constructor(context: Context) {
         putJson(KEY_DOWNLOADS, json)
         return orphans.size
     }
+
+    /**
+     * 🧹 ملفات صوت مكتملة بلا قيد في الفهرس: يموت التطبيق بين إعادة التسمية إلى
+     * `<id>-<uuid>.ext` وكتابة الفهرس فيبقى ملف كامل بحجمه محجوزاً بلا طريق
+     * لحذفه. لا يُمسّ إلا ما عمره أكبر من [UNINDEXED_AUDIO_MIN_AGE_MS] (فقد يكون
+     * تثبيتاً جارياً الآن)، ولا الجزئيات (`.part*`)، ولا ما يشير إليه الفهرس.
+     */
+    internal fun sweepUnindexedAudio(now: Long = System.currentTimeMillis()): Int = runCatching {
+        val indexed = downloads().values.map { File(it).absolutePath }.toSet()
+        var removed = 0
+        File(appContext.filesDir, "lessons").listFiles()?.forEach { file ->
+            val name = file.name
+            if (!file.isFile || name.endsWith(".part") || name.endsWith(".part.src")) return@forEach
+            if (file.absolutePath in indexed) return@forEach
+            if (now - file.lastModified() < UNINDEXED_AUDIO_MIN_AGE_MS) return@forEach
+            if (file.delete()) removed++
+        }
+        removed
+    }.getOrDefault(0)
+
+    /**
+     * ⛔ حارس الكتالوج الفارغ: لقطة كتالوج فارغة (خلل خادم أو كاش) تجعل كل تنزيل
+     * يتيماً فيُمحى كل ما نزّله المستخدم بلا رجعة. الفارغ لا يُنظَّف به أبداً.
+     */
+    fun pruneForCatalog(catalogLessonIds: Set<String>): Int =
+        if (catalogLessonIds.isEmpty()) 0 else pruneDownloads(catalogLessonIds)
 
     /// 🎁 بذر دفعة من حزم أصول Play: كتابة واحدة للفهرس وواحدة للميتا (لا
     /// نبضة لكل درس)، والمصدر `bundle` محصَّن من الإخلاء التلقائي كاليدوي.
@@ -1738,6 +1765,8 @@ class LocalStore private constructor(context: Context) {
     )
 
     companion object {
+        /** عمر أدنى لاعتبار ملف صوت غير مقيَّد يتيماً (ساعة) فلا يُمسّ تثبيتٌ جارٍ. */
+        internal const val UNINDEXED_AUDIO_MIN_AGE_MS = 60L * 60L * 1000L
         private const val NATIVE_FILE = "minbar_native_preferences"
         /// ملفّ كاش المحتوى الثقيل — مفصول عن الحالة الساخنة عمداً.
         private const val CACHE_FILE = "minbar_content_cache"

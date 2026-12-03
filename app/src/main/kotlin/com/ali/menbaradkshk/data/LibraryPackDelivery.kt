@@ -42,6 +42,17 @@ internal object LibraryPackPolicy {
 
     // The bundled snapshot is a union, not a per-pack index. A partial or missing
     // status response cannot justify suppressing ordinary downloads for the entire archive.
+    /**
+     * ⛔ أندرويد 14+ (API 34): استخراج حزم «عند الطلب» يشغّل خدمة المكتبة
+     * `ExtractionForegroundService` أماميّةً، والمكتبة تفعّلها وقت التشغيل مهما
+     * عطّلها البيان. ونحن نزعنا نوعها `dataSync` (يطالب Play بإقرار خدمة
+     * أماميّة)، فكان كلّ جلبٍ يُسقط التطبيق بـ`MissingForegroundServiceTypeException`
+     * (Play Vitals: ‏٢٥ انهياراً في 45 و٩ في 52). فلا جلب من Play هناك: الدروس
+     * تُنزَّل من الخادم كالعادة، وما ثُبّت من الحزم قبلُ يبقى مقروءاً.
+     */
+    fun fetchSupported(sdkInt: Int, localTesting: Boolean = false): Boolean =
+        localTesting || sdkInt < 34
+
     fun deferSnapshot(mode: LibraryPackMode, statuses: Collection<Int?>): Boolean =
         mode != LibraryPackMode.AUTOMATIC ||
             (statuses.isNotEmpty() && statuses.all { it != null && pending(it) })
@@ -119,7 +130,8 @@ object LibraryPackDelivery {
         }
     }
 
-    fun available(context: Context): Boolean = packs.isNotEmpty() && isPlayInstalled(context)
+    fun available(context: Context): Boolean = packs.isNotEmpty() &&
+        LibraryPackPolicy.fetchSupported(Build.VERSION.SDK_INT, PadLocalTesting.ENABLED) && isPlayInstalled(context)
 
     internal fun isPlayInstalled(context: Context): Boolean = PadLocalTesting.ENABLED || runCatching {
         val app = context.applicationContext

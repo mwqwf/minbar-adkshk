@@ -186,7 +186,9 @@ class MainActivity : ComponentActivity() {
         intent.data?.let { return it }
         val extras = intent.extras ?: return null
         val payload = buildMap<String, String> {
-            for (key in extras.keySet()) {
+            // نيّة خارجية بـextra من صنف غير معروف ترمي BadParcelableException عند فكّ الحزمة.
+            val keys = runCatching { extras.keySet().toList() }.getOrDefault(emptyList())
+            for (key in keys) {
                 // الحمولة كلّها نصوص؛ أي مفتاح غير نصّي يُتجاهل بأمان.
                 val value = runCatching { extras.getString(key) }.getOrNull()
                 if (!value.isNullOrBlank()) put(key, value)

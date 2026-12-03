@@ -423,7 +423,7 @@ object MinbarApi {
                     }
                 }
                 connection.outputStream.use { output ->
-                    resolver.openInputStream(uri)!!.use { input ->
+                    (resolver.openInputStream(uri) ?: throw IOException("تعذّر فتح المرفق")).use { input ->
                         val buffer = ByteArray(64 * 1024)
                         var sent = 0L
                         var lastPercent = -1

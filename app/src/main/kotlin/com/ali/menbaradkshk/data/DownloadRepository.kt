@@ -8,6 +8,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -351,9 +352,9 @@ class DownloadRepository private constructor(context: Context) {
                         ) {
                             lastEmittedPercent = percent
                             lastEmittedBytes = received
-                            _progress.value = _progress.value + (
-                                lesson.id to DownloadProgress(lesson.id, percent, received, total)
-                            )
+                            _progress.update {
+                                it + (lesson.id to DownloadProgress(lesson.id, percent, received, total))
+                            }
                         }
                     }
                     output.fd.sync()
@@ -421,7 +422,7 @@ class DownloadRepository private constructor(context: Context) {
             throw failure
         } finally {
             connection?.disconnect()
-            _progress.value = _progress.value - lesson.id
+            _progress.update { it - lesson.id }
             // العلم أدّى غرضه (أوقف النقل) فيُمسح هنا لا في مكان بعيد:
             // بقاؤه يجعل أيّ محاولة تحميل تالية لهذا الدرس تُلغى بصمت.
             cancelRequests -= lesson.id

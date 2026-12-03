@@ -421,7 +421,6 @@ dependencies {
     implementation("com.google.android.play:asset-delivery-ktx:2.3.0")
 
     implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.ui:ui-text-google-fonts")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")

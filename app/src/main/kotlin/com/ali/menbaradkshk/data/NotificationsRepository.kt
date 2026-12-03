@@ -89,6 +89,7 @@ class NotificationsRepository(
             .mapNotNull { index -> optJSONObject(index) }
             .filterNot { isRetiredContributionNotice(it.optString("type"), it.optString("route")) }
             .map { item -> fromJson("$prefix:" + item.optString("id"), item) }
+            .distinctBy { it.id } // مفتاح LazyColumn لا يقبل التكرار: معرّف مكرّر أو فارغ كان ينهي التطبيق
 
     private fun fromJson(id: String, item: JSONObject): NotificationItem = NotificationItem(
         id = id,

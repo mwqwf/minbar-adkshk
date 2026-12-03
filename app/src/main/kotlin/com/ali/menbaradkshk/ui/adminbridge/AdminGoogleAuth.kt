@@ -1,7 +1,6 @@
 package com.ali.menbaradkshk.ui.adminbridge
 
 import java.io.IOException
-import java.util.Base64
 import kotlinx.coroutines.CancellationException
 import org.json.JSONException
 
@@ -58,7 +57,7 @@ internal fun emailFromIdentityToken(token: String): String? {
     val parts = token.split('.')
     if (parts.size != 3 || parts[1].isEmpty()) return null
     return runCatching {
-        val payload = String(Base64.getUrlDecoder().decode(parts[1]), Charsets.UTF_8)
+        val payload = String(decodeBase64Url(parts[1]), Charsets.UTF_8)
         val email = jsonStringField(payload, "email")?.lowercase()
         email.takeIf { it != null && '@' in it && it.length in 3..254 && ' ' !in it }
     }.getOrNull()
@@ -132,4 +131,28 @@ internal fun messageForAdminGoogleResult(result: AdminGoogleResult): String? = w
     AdminGoogleResult.Blocked -> "هذا الحساب موقوف. راجع المالك."
     AdminGoogleResult.Misconfigured ->
         "تعذّر إعداد تسجيل Google في هذه النسخة. سجّل حزمة com.ali.menbaradkshk وبصمة SHA-1 لتوقيع Play في مشروع Google Cloud رقم 502388954405 ثم أعد المحاولة."
+}
+
+/**
+ * فكّ Base64 (نسخة URL) يدوياً: `java.util.Base64` من API 26 وحدّنا الأدنى 24
+ * فكان يرمي `NoClassDefFoundError` (خطأ لا يمسكه `runCatching`) على أندرويد 7،
+ * و`android.util.Base64` لا يعمل في اختبارات JVM المجرّدة.
+ */
+internal fun decodeBase64Url(input: String): ByteArray {
+    val alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+    val out = java.io.ByteArrayOutputStream(input.length * 3 / 4)
+    var buffer = 0
+    var bits = 0
+    for (c in input.trimEnd('=')) {
+        val v = alphabet.indexOf(c)
+        require(v >= 0) { "حرف Base64 غير صالح" }
+        buffer = (buffer shl 6) or v
+        bits += 6
+        if (bits >= 8) {
+            bits -= 8
+            out.write((buffer shr bits) and 0xFF)
+            buffer = buffer and ((1 shl bits) - 1)
+        }
+    }
+    return out.toByteArray()
 }

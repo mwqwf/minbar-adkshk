@@ -1,0 +1,47 @@
+# 🎙️ تفريغ صوتيّات منبر بنموذج Whisper المفتوح على عدّاد GitHub القياسيّ المجّانيّ (المستودع عامّ).
+#
+# يُشغَّل بدفع `ops/transcribe/jobs.json` إلى فرع `claude/**` (جلسات كلود لا تُشغّل سيرَ عمل).
+# كلّ مجموعة في مهمّة مستقلّة على `ubuntu-latest`؛ والنصّ يُطبع في السجلّ بعلامة `@@T` لتقرأه الجلسة.
+# 🔐 `contents: read` وبلا أسرار، ⛔ ولا `pull_request_target` ولا `issue_comment`.
+name: transcribe
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/**"]
+    paths:
+      - "ops/transcribe/jobs.json"
+permissions:
+  contents: read
+concurrency:
+  group: transcribe-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: m
+        run: |
+          python3 -c "import json;n=len(json.load(open('ops/transcribe/jobs.json')));print('matrix='+json.dumps({'g':list(range(n))}))" >> "$GITHUB_OUTPUT"
+  run:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: تثبيت ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+      - name: تثبيت faster-whisper
+        run: pip install --quiet faster-whisper==1.2.1 requests
+      - name: التفريغ
+        run: python3 tools/transcribe/run.py ops/transcribe/jobs.json ${{ matrix.g }}

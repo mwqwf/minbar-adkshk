@@ -12,7 +12,6 @@ import com.ali.menbaradkshk.data.DownloadRepository
 import com.ali.menbaradkshk.data.LocalStore
 import com.ali.menbaradkshk.data.NotificationItem
 import com.ali.menbaradkshk.data.NotificationsRepository
-import com.ali.menbaradkshk.data.SubmissionRepository
 import com.ali.menbaradkshk.data.TranscriptRepository
 import com.ali.menbaradkshk.media.PlaybackController
 import com.ali.menbaradkshk.notification.BackgroundScheduler
@@ -91,12 +90,10 @@ class AppViewModel(
     }
     val content = ContentRepository.get(application)
     val downloads = DownloadRepository.get(application)
-    val submissions = SubmissionRepository.get(application)
     val transcripts = TranscriptRepository.get(application)
     val playback = PlaybackController(application)
     private val notificationsRepository = NotificationsRepository(
         application,
-        hasSupportHistory = { com.ali.menbaradkshk.data.SupportStore.get(application).consented() },
         installedAtMs = { installedAtMs },
     )
 
@@ -1114,8 +1111,13 @@ class AppViewModel(
         // ما كان مجدولاً يُوقَف أوّلاً كي لا يستيقظ بعد الحذف فيُرسل أو يُنزّل.
         com.ali.menbaradkshk.data.DownloadScheduler.cancelScheduled(app)
         downloads.clearAllCancels()
-        // ينتهي الإرسال الجاري قبل إزالة الهوية القديمة ومرفقات صندوق الصادر.
-        val cleanupPending = com.ali.menbaradkshk.data.SupportRepository.get(app).deleteAccountSupportData()
+        // حذف ما يخصّ هذا الجهاز على الخادم (بقايا قديمة)، ثم إعادة هوية التثبيت.
+        // ⚠️ على IO: يُنادى من `viewModelScope` (الخيط الرئيسي).
+        val cleanupPending = withContext(Dispatchers.IO) {
+            val pending = com.ali.menbaradkshk.data.MinbarApi.deleteUser(app, "/v1/me")
+            com.ali.menbaradkshk.data.AppConfigRepository.get(app).resetInstallId()
+            pending
+        }
         val unconfirmedPacks = downloads.deleteAll()
         store.clearPersonalData()
         // تفضيلات ContentRepository الشخصيّة (السجلّ المخفي وطوابعه وترتيب

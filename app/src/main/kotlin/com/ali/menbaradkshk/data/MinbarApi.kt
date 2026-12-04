@@ -375,86 +375,13 @@ object MinbarApi {
     private fun requestUser(context: Context, path: String, method: String, body: String?): String =
         request(path, method, body, AppConfigRepository.get(context).privateMediaHeaders())
 
-    fun getUser(context: Context, path: String): JSONObject = JSONObject(requestUser(context, path, "GET", null))
-    fun postUser(context: Context, path: String, body: JSONObject): JSONObject =
-        JSONObject(requestUser(context, path, "POST", body.toString()).ifBlank { "{}" })
-    fun putUser(context: Context, path: String, body: JSONObject): JSONObject =
-        JSONObject(requestUser(context, path, "PUT", body.toString()).ifBlank { "{}" })
     fun deleteUser(context: Context, path: String): Boolean {
         val receipt = JSONObject(requestUser(context, path, "DELETE", null).ifBlank { "{}" })
         // Unlike optBoolean(), opt() does not coerce a JSON string to a Boolean.
-        return requireSupportDeletionReceipt(receipt.opt("ok"), receipt.opt("attachmentCleanupPending"))
-    }
-
-    /**
-     * رفع مرفق المستخدم (`PUT /v1/private-upload/{kind}/{name}`) ببثّ ثابت الطول وتبليغ
-     * النسبة. يعيد `{key, sha256, sizeBytes}`. إلى `minbar-api` وحده: المرآة
-     * لا تقبل غير GET (انظر [baseOrder]).
-     */
-    fun uploadUser(
-        context: Context,
-        kind: String,
-        name: String,
-        uri: android.net.Uri,
-        contentType: String,
-        onProgress: (Int) -> Unit = {},
-    ): JSONObject {
-        val resolver = context.contentResolver
-        val total = resolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
-        require(total > 0L) { "تعذّر قراءة الملف." }
-        require(kind in setOf("support", "submissions", "transcripts"))
-        val path = "/v1/private-upload/$kind/" + encode(name)
-        var last: IOException? = null
-        // المرآة لا تقبل PUT (انظر [baseOrder]) — الرفع إلى `minbar-api` وحده.
-        for (index in listOf(0)) {
-            var connection: HttpURLConnection? = null
-            try {
-                connection = (URL(BASES[index] + path).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = CONNECT_TIMEOUT_MS
-                    readTimeout = 120_000
-                    requestMethod = "PUT"
-                    doOutput = true
-                    setFixedLengthStreamingMode(total)
-                    setRequestProperty("User-Agent", UA)
-                    setRequestProperty("Content-Type", contentType)
-                    instanceFollowRedirects = false
-                    AppConfigRepository.get(context).privateMediaHeaders().forEach { (name, value) ->
-                        setRequestProperty(name, value)
-                    }
-                }
-                connection.outputStream.use { output ->
-                    (resolver.openInputStream(uri) ?: throw IOException("تعذّر فتح المرفق")).use { input ->
-                        val buffer = ByteArray(64 * 1024)
-                        var sent = 0L
-                        var lastPercent = -1
-                        while (true) {
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            output.write(buffer, 0, count)
-                            sent += count
-                            val percent = ((sent * 100L) / total).toInt()
-                            if (percent != lastPercent) {
-                                lastPercent = percent
-                                onProgress(percent)
-                            }
-                        }
-                    }
-                }
-                val code = connection.responseCode
-                val text = readBody(connection)
-                if (code in 200..299) {
-                    return JSONObject(text)
-                }
-                if (code in 400..499) throw apiClientError(code, text)
-                last = ApiException(code, "HTTP $code")
-            } catch (e: ApiException) {
-                throw e
-            } catch (e: IOException) {
-                last = e
-            } finally {
-                connection?.disconnect()
-            }
-        }
-        throw last ?: IOException("تعذّر رفع الملف")
+        val ok = receipt.opt("ok")
+        val pending = receipt.opt("attachmentCleanupPending")
+        if (ok !is Boolean || !ok) throw IOException("Deletion not confirmed")
+        if (pending != null && pending !is Boolean) throw IOException("Invalid attachment cleanup receipt")
+        return pending == true
     }
 }

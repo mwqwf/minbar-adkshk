@@ -48,7 +48,7 @@ class SharedTranscriptImageTest {
                 return length
             }
         }
-        assertThrows(ContributionMergeSizeExceeded::class.java) {
+        assertThrows(SharedSizeExceeded::class.java) {
             stageSharedTranscriptImage(dir,cap,{source},{}) { _,_ -> preview = true; true }
         }
         assertEquals(cap,offered)

@@ -23,7 +23,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,7 +38,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.ali.menbaradkshk.adminsurface.analytics.AdminListeningAnalytics
 import com.ali.menbaradkshk.adminsurface.review.AlertReadFilter
 import com.ali.menbaradkshk.adminsurface.review.GuardedAlertReadAccess
 import com.ali.menbaradkshk.adminsurface.review.GuardedAlertRow
@@ -70,11 +68,9 @@ class AdminAccessRejected : Exception()
 
 internal enum class Page(val label: String, val description: String, val ownerOnly: Boolean = false) {
     STATS("إحصاءات المحتوى", "أعداد الدروس والكتب والنصوص المفرّغة"),
-    ANALYTICS("عدّادات الاستماع", "الدروس والأقسام الأعلى وترشيح تاريخ إضافة الدروس"),
     LESSONS("الدروس", "عناوين الدروس المتاحة في لوحة الإدارة"),
     TRASH("سلة المحذوفات", "عرض الدروس والأقسام المحذوفة من الفهرس"),
     SECTIONS("الأقسام", "الأقسام الرئيسية والفرعية"),
-    SUBMISSIONS("طلبات النشر", "عرض الطلبات وحالة المراجعة"),
     SUSPICIONS("الدروس المشتبه بها", "عرض قائمة المراجعة الخاصة بالمالك", true),
     ALERTS("تنبيهات الإدارة", "عرض التنبيهات المتاحة لحسابك دون تغيير حالة القراءة"),
     FEEDBACK("ملاحظات المستمعين", "عرض أنواع الملاحظات والبلاغات ومقتطفاتها", true),
@@ -82,7 +78,7 @@ internal enum class Page(val label: String, val description: String, val ownerOn
 }
 
 internal data class WorkspaceRow(
-    val title: String, val description: String? = null, val submission: SubmissionSnapshot? = null,
+    val title: String, val description: String? = null,
     val lesson: LessonMetadata? = null,
     val archivedLesson: ArchivedLesson? = null,
     val alertRead: Boolean? = null,
@@ -90,7 +86,6 @@ internal data class WorkspaceRow(
     val guardedAlert: GuardedAlertRow? = null,
     val transcriptLessonReady: Boolean = false,
 )
-private data class PendingModeration(val submission: SubmissionSnapshot, val approve: Boolean)
 private sealed interface LoadState {
     data object Loading : LoadState
     data object Failed : LoadState
@@ -112,7 +107,6 @@ internal fun AdminWorkspace(
     onBack: () -> Unit,
     onSessionRejected: () -> Unit,
     sessionTools: @Composable () -> Unit = {},
-    submissionMutation: AdminSubmissionMutationApi? = null,
     lessonMutation: AdminLessonMutationApi? = null,
     trashRestore: AdminTrashRestoreApi? = null,
     sectionNames: SectionRenameClient? = null,
@@ -127,49 +121,13 @@ internal fun AdminWorkspace(
     var page by remember(role) { mutableStateOf<Page?>(null) }
     var reload by remember(role) { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
-    val mutation by rememberUpdatedState(submissionMutation)
     var editingLesson by remember(role, page) { mutableStateOf<LessonMetadata?>(null) }
     var draftLesson by remember(role, page, transcriptDraft) { mutableStateOf<LessonMetadata?>(null) }
     val canDraft = role == AdminWorkspaceRole.OWNER && transcriptDraft?.available() == true && transcriptPending != null
     val archiveAuthority by rememberUpdatedState(trashRestore)
     var archiveSelection by remember(role, page) { mutableStateOf<ArchivedLesson?>(null) }
     var archiveBusy by remember(role, page) { mutableStateOf(false) }
-    var moderation by remember(role, page) { mutableStateOf<PendingModeration?>(null) }
-    var moderationBusy by remember(role, page) { mutableStateOf(false) }
     var resultMessage by remember(role, page) { mutableStateOf<String?>(null) }
-
-    fun submit(action: PendingModeration, reason: String) {
-        val write = mutation ?: return
-        if (moderationBusy || moderation !== action || page != Page.SUBMISSIONS) return
-        moderation = null
-        moderationBusy = true
-        resultMessage = null
-        scope.launch {
-            var writeStarted = false
-            try {
-                val decision = if (action.approve) ModerationDecision.Approve else ModerationDecision.Reject(reason)
-                val command = withContext(Dispatchers.IO) {
-                    prepareSubmissionCommand(action.submission, decision, currentApi)
-                }
-                writeStarted = true
-                write.submit(command)
-                resultMessage = if (action.approve) "قَبِل الخادم طلب الموافقة. تحقّق من الحالة المحدّثة."
-                    else "قَبِل الخادم طلب الرفض. القائمة تتحدّث الآن."
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: AdminAccessRejected) {
-                rejected()
-            } catch (_: StaleSubmission) {
-                resultMessage = "تغيّر الطلب أو قسمه. تُحدّث القائمة، ولم يُرسل قرار."
-            } catch (_: Exception) {
-                resultMessage = if (writeStarted) "لم يُؤكّد الخادم النتيجة. تحقّق من الحالة قبل إعادة المحاولة."
-                    else "تعذّر التحقّق من الطلب، ولم يُرسل قرار."
-            } finally {
-                moderationBusy = false
-                reload++
-            }
-        }
-    }
 
     fun restoreFromArchive(item: ArchivedLesson) {
         val write = archiveAuthority ?: return
@@ -212,7 +170,6 @@ internal fun AdminWorkspace(
     var load by remember(role, selected, reload) { mutableStateOf<LoadState>(LoadState.Loading) }
     LaunchedEffect(role, selected, reload, canRenameSections, guardedAlertRead) {
         val destination = selected ?: return@LaunchedEffect
-        if (destination == Page.ANALYTICS) return@LaunchedEffect
         try {
             val rows = withContext(Dispatchers.IO) { if (destination == Page.ALERTS && guardedAlertRead != null) guardedAlertRead.rows()
                 else loadRows(destination, role, currentApi, canRenameSections) }
@@ -250,7 +207,7 @@ internal fun AdminWorkspace(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(
                         onClick = { if (selected == null) onBack() else page = null },
-                        enabled = !moderationBusy && !archiveBusy,
+                        enabled = !archiveBusy,
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) {
                         Text(if (selected == null) "العودة إلى منبر" else "العودة إلى الإدارة")
@@ -263,13 +220,12 @@ internal fun AdminWorkspace(
                 )
                 Text(
                     (if (role == AdminWorkspaceRole.OWNER) "جلسة المالك" else "جلسة المشرف") +
-                        if (submissionMutation != null || lessonMutation != null || trashRestore != null) "" else " · عرض فقط",
+                        if (lessonMutation != null || trashRestore != null) "" else " · عرض فقط",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             HorizontalDivider()
-            if (moderationBusy) Text("جارٍ التحقق وإرسال القرار…", Modifier.padding(12.dp))
             if (archiveBusy) Text("جارٍ التحقّق من الدرس واستعادته…", Modifier.padding(12.dp))
             resultMessage?.let { Text(it, Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium) }
             if (selected == null) {
@@ -290,8 +246,6 @@ internal fun AdminWorkspace(
                         }
                     }
                 }
-            } else if (selected == Page.ANALYTICS) {
-                AdminListeningAnalytics(api, onSessionRejected)
             } else {
                 when (val state = load) {
                     LoadState.Loading -> Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -368,20 +322,6 @@ internal fun AdminWorkspace(
                                             modifier = Modifier.heightIn(min = 48.dp),
                                         ) { Text("تعديل العنوان أو النقل") }
                                     }
-                                    if (submissionMutation != null) row.submission?.let { submission ->
-                                        if (submission.canApprove) {
-                                            TextButton(
-                                                onClick = { moderation = PendingModeration(submission, approve = true) },
-                                                enabled = !moderationBusy,
-                                                modifier = Modifier.heightIn(min = 48.dp),
-                                            ) { Text("موافقة بعد المراجعة") }
-                                        }
-                                        TextButton(
-                                            onClick = { moderation = PendingModeration(submission, approve = false) },
-                                            enabled = !moderationBusy,
-                                            modifier = Modifier.heightIn(min = 48.dp),
-                                        ) { Text("رفض الطلب") }
-                                    }
                                 }
                             }
                         }
@@ -452,50 +392,6 @@ internal fun AdminWorkspace(
             },
         )
     }
-    moderation?.let { action ->
-        ModerationDialog(
-            action = action,
-            onCancel = { moderation = null },
-            onConfirm = { reason -> submit(action, reason) },
-        )
-    }
-}
-@Composable
-private fun ModerationDialog(
-    action: PendingModeration,
-    onCancel: () -> Unit,
-    onConfirm: (String) -> Unit,
-) {
-    var reason by remember(action) { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onCancel,
-        title = { Text(if (action.approve) "تأكيد الموافقة" else "تأكيد الرفض") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(action.submission.title.take(240).ifBlank { "طلب دون عنوان" })
-                if (action.approve) {
-                    Text("الموافقة ترسل التسجيل للنشر. أكّد فقط إذا استمعت إليه وراجعت محتواه وحقوقه مسبقًا.")
-                } else {
-                    Text("سيصل السبب إلى المساهم. اكتب سببًا واضحًا دون معلومات خاصة.")
-                    OutlinedTextField(
-                        value = reason,
-                        onValueChange = { if (it.length <= ModerationReasonMax) reason = it },
-                        label = { Text("سبب الرفض") },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onConfirm(reason.trim()) },
-                enabled = action.approve || reason.trim().length in 2..ModerationReasonMax,
-            ) { Text(if (action.approve) "أوافق وأرسل للنشر" else "أرفض وأرسل السبب") }
-        },
-        dismissButton = { TextButton(onClick = onCancel) { Text("إلغاء") } },
-    )
-}
-
 internal suspend fun loadRows(
     page: Page, role: AdminWorkspaceRole, api: AdminWorkspaceApi, canRenameSections: Boolean = false,
 ): List<WorkspaceRow> {
@@ -503,7 +399,6 @@ internal suspend fun loadRows(
     // Only fixed API paths from the existing administration application are admitted.
     return when (page) {
         Page.STATS -> readStats(api.get("/admin/stats"))
-        Page.ANALYTICS -> error("Analytics owns its read-only screen state.")
         Page.LESSONS -> rows(api.get("/admin/lessons")).sortedByDescending { it.optLong("created_at_ms") }
             .map {
                 WorkspaceRow(
@@ -532,17 +427,6 @@ internal suspend fun loadRows(
             }
         }
         Page.TRASH -> readArchive(api.get(AdminTrashPath))
-        Page.SUBMISSIONS -> rows(api.get(SubmissionListPath))
-            .sortedWith(compareByDescending<JSONObject> { it.optString("status") == "pending" }.thenByDescending { it.optLong("created_at_ms") })
-            .map {
-                val status = when (it.optString("status")) {
-                    "pending" -> "بانتظار المراجعة"
-                    "approved", "approved_edited" -> "مقبول"
-                    "rejected" -> "مرفوض"
-                    else -> "الحالة غير معروفة"
-                }
-                WorkspaceRow(it.readable("title", "طلب دون عنوان"), status, parsePendingSubmission(it))
-            }
         Page.SUSPICIONS -> rows(api.get("/admin/suspicions")).map {
             WorkspaceRow(
                 it.readable("title", "درس دون عنوان"),

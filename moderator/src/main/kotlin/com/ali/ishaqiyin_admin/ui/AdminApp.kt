@@ -1,7 +1,6 @@
 package com.ali.ishaqiyin_admin.ui
 
 import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -12,18 +11,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.LibraryMusic
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SecurityUpdateWarning
 import androidx.compose.material3.Button
@@ -45,7 +39,6 @@ import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -61,27 +54,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.LifecycleEventEffect
-import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.NavOptions
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import com.ali.ishaqiyin_admin.data.AdminNotificationService
-import com.ali.ishaqiyin_admin.data.AuthService
-import com.ali.ishaqiyin_admin.data.chatTypeForMime
-import com.ali.ishaqiyin_admin.data.isVideoMime
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.launch
 
 object Routes {
@@ -91,53 +73,18 @@ object Routes {
     const val ADD_LESSON = "add_lesson"
     const val MANAGE_SECTIONS = "manage_sections"
     const val MANAGE_ALL = "manage_all"
-    const val ANALYTICS = "analytics"
     const val FEEDBACK = "feedback"
     const val ADMINS = "admins"
 
     /** ضبط تذكير التحديث في التطبيق العام — للمالك وحده. */
     const val UPDATE_CONFIG = "update_config"
     const val SUPERVISORS = "supervisors"
-    const val SUBMISSIONS = "submissions"
     const val TRANSCRIPT_INTAKE = "transcript_intake"
     const val TRASH = "trash"
     const val OWNER_REVIEW = "owner_review"
     const val FEATURED = "featured"
-    /** 📬 صندوق «رسائل المستخدمين» ومحادثاته — للمالك وحده. */
-    const val SUPPORT = "support"
-
     /** 📬 صندوق «رسائل مصحفك» — تطبيقٌ آخر وصاحبُه واحد، وللمالك وحده (أمر المالك 2026-09-10). */
     const val MUSHAFAK = "mushafak_inbox"
-    const val SUPPORT_THREAD = "support/{threadId}/{userUid}/{userName}/{kind}"
-
-    fun supportThread(threadId: String, userUid: String, userName: String, kind: String): String =
-        "support/${Uri.encode(threadId)}/${Uri.encode(userUid)}/" +
-            // ⚠️ الاسم قد يكون فارغاً، والمقطع الفارغ لا يطابق النمط فيسقط
-            // التنقّل صامتاً — بديلٌ ثابت يضمن مقطعاً غير فارغ دائماً.
-            "${Uri.encode(userName.ifBlank { "مستخدم" })}/${Uri.encode(kind)}"
-}
-
-/**
- * 🎯 هدف شاشة «المساهمات» حين يأتي المشرف من إشعار أو تنبيه: التبويب
- * المطلوب (0 = دروس صوتية، 1 = نصوص مشروحة) ومعرّف المساهمة المعنيّة.
- * يُضبط قبل التنقّل ويُستهلَك مرّة واحدة عند فتح الشاشة.
- */
-object SubmissionsTarget {
-    var tab: Int = 0
-        private set
-
-    var refId: String = ""
-        private set
-
-    fun set(tab: Int, refId: String = "") {
-        this.tab = tab
-        this.refId = refId
-    }
-
-    /** يُنادى من شاشة المساهمات مرّة عند فتحها (ثمّ يعود الافتراضي). */
-    fun consumeTab(): Int = tab.also { tab = 0 }
-
-    fun consumeRefId(): String = refId.also { refId = "" }
 }
 
 /**
@@ -156,14 +103,9 @@ object NotificationRoute {
     // القارئ نفسه مع نيّة الإشعار المحليّ ومع وثيقة التنبيه في الشاشة.
     const val KEY_TYPE = "type"
     const val KEY_REF = "refId"
-    const val KEY_SUBMISSION = "submissionId"
     const val KEY_LESSON = "lessonId"
     const val KEY_REVIEW = "reviewId"
     const val KEY_CANDIDATE = "candidateEmail"
-    const val KEY_THREAD = "threadId"
-    const val KEY_SENDER = "senderId"
-    const val KEY_SENDER_NAME = "senderName"
-    const val KEY_MESSAGE = "messageId"
 
     /// وجهة صريحة يرسلها الخادم حين لا يكفي `type` وحده لتحديدها.
     const val KEY_ROUTE = "route"
@@ -172,14 +114,9 @@ object NotificationRoute {
     val KEYS = listOf(
         KEY_TYPE,
         KEY_REF,
-        KEY_SUBMISSION,
         KEY_LESSON,
         KEY_REVIEW,
         KEY_CANDIDATE,
-        KEY_THREAD,
-        KEY_SENDER,
-        KEY_SENDER_NAME,
-        KEY_MESSAGE,
         KEY_ROUTE,
     )
 
@@ -211,37 +148,10 @@ object NotificationRoute {
         // يكفي `type` وحده لتحديدها. ما لا تعرفه اللوحة (وجهات التطبيق
         // العام مثل `lesson`) يسقط على اشتقاق النوع كما كان.
         when (value(KEY_ROUTE)) {
-            "submissions" -> {
-                SubmissionsTarget.set(0, value(KEY_REF, KEY_SUBMISSION))
-                return Routes.SUBMISSIONS
-            }
-
-            "transcripts" -> {
-                SubmissionsTarget.set(1, value(KEY_REF, KEY_SUBMISSION))
-                return Routes.SUBMISSIONS
-            }
-
-            // 📬 إشعار رسالة مستخدم يفتح الصندوق نفسه (لا محادثة بعينها:
-            // الحمولة لا تحمل معرّف صاحبها، والصندوق يرفع غير المقروء أعلاه).
-            "support" -> return Routes.SUPPORT
-            "analytics" -> return Routes.ANALYTICS
             "featured" -> return Routes.FEATURED
         }
 
         return when (value(KEY_TYPE)) {
-            "submission" -> {
-                SubmissionsTarget.set(0, value(KEY_REF, KEY_SUBMISSION))
-                Routes.SUBMISSIONS
-            }
-
-            "transcript" -> {
-                SubmissionsTarget.set(1, value(KEY_REF, KEY_SUBMISSION))
-                Routes.SUBMISSIONS
-            }
-
-            "support" -> Routes.SUPPORT
-
-            "engagement", "milestone", "digest", "weekly_digest" -> Routes.ANALYTICS
             "suspicious_lesson", "suspicious_scan" -> Routes.OWNER_REVIEW
             "owner_code" -> Routes.ADMINS
             // إنذار «تمييز درسك يوشك على الانتهاء» ⇒ شاشة مختارات المنبر
@@ -326,13 +236,6 @@ private fun AdminNavHost(isOwner: Boolean) {
             ManageSectionsScreen(onBack = { nav.popBackStack() })
         }
         composable(Routes.MANAGE_ALL) { ManageAllScreen(onBack = { nav.popBackStack() }) }
-        composable(Routes.ANALYTICS) {
-            AnalyticsScreen(
-                onBack = { nav.popBackStack() },
-                // بطاقة «بلا نص بعد» تفتح إدارة الدروس ليباشرها المشرف.
-                onOpenLessons = { nav.navigate(Routes.MANAGE_ALL) },
-            )
-        }
         composable(Routes.FEEDBACK) { FeedbackScreen(onBack = { nav.popBackStack() }) }
         composable(Routes.UPDATE_CONFIG) {
             // حارس مزدوج: القاعدة على الخادم تمنع غير المالك من الكتابة،
@@ -351,46 +254,10 @@ private fun AdminNavHost(isOwner: Boolean) {
             )
         }
         composable(Routes.SUPERVISORS) { SupervisorsScreen(isOwner = isOwner, onBack = { nav.popBackStack() }) }
-        // 📬 صندوق رسائل المستخدمين — حارس مزدوج كشاشة «تذكير التحديث»:
-        // ⛔ قواعد التخزين لا تسمح لغير المالك بقراءة مرفقات الخيوط، فشاشةٌ
-        // يفتحها مشرف تعرض صوتاً لا يعمل وصوراً لا تظهر.
         // 📬 رسائل مصحفك — ⛔ حارسٌ في الواجهة، وحارسٌ ثانٍ في الخادم (مفتاح المالك).
         composable(Routes.MUSHAFAK) {
             if (isOwner) MushafakInboxScreen(onBack = { nav.popBackStack() }) else LaunchedEffect(Unit) { nav.popBackStack() }
         }
-        composable(Routes.SUPPORT) {
-            if (isOwner) {
-                SupportInboxScreen(
-                    onBack = { nav.popBackStack() },
-                    onOpenThread = { thread ->
-                        nav.navigate(
-                            Routes.supportThread(
-                                threadId = thread.id,
-                                userUid = thread.uid,
-                                userName = thread.name,
-                                kind = thread.kind.key,
-                            ),
-                        )
-                    },
-                )
-            } else {
-                LaunchedEffect(Unit) { nav.popBackStack() }
-            }
-        }
-        composable(Routes.SUPPORT_THREAD) { entry ->
-            if (isOwner) {
-                SupportThreadScreen(
-                    threadId = entry.arguments?.getString("threadId").orEmpty(),
-                    userUid = entry.arguments?.getString("userUid").orEmpty(),
-                    userName = entry.arguments?.getString("userName").orEmpty(),
-                    kindKey = entry.arguments?.getString("kind").orEmpty(),
-                    onBack = { nav.popBackStack() },
-                )
-            } else {
-                LaunchedEffect(Unit) { nav.popBackStack() }
-            }
-        }
-        composable(Routes.SUBMISSIONS) { SubmissionsScreen(onBack = { nav.popBackStack() }) }
         composable(Routes.TRANSCRIPT_INTAKE) {
             TranscriptIntakeScreen(onBack = { nav.popBackStack() })
         }

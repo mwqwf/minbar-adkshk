@@ -430,10 +430,7 @@ class PulseWorker(
             com.ali.menbaradkshk.data.MinbarApi.pulse()
         }
         if (pulse != null) {
-            // ⚠️ النبض لا يتحرّك بقرارات المساهمات ولا بردود المطوّر (لا تُكتب في
-            // جدول الإشعارات العامة)، فكان من ينتظر ردّاً لا يُنبَّه في الخلفية أبداً.
-            // فمن له شأنٌ خاصّ يُسأل عنه في كل نبضة.
-            if (pulse.notifMs > store.lastSeenNotifMs() || hasSupportHistory()) {
+            if (pulse.notifMs > store.lastSeenNotifMs()) {
                 pollNotifications(store, now)
             }
             if (pulse.contentMs > store.lastPulseContentMs()) {
@@ -457,7 +454,7 @@ class PulseWorker(
         var newest = baseline
         var posted = 0
 
-        fun handle(item: org.json.JSONObject, private: Boolean) {
+        fun handle(item: org.json.JSONObject) {
             val createdAt = item.optLong("createdAtMs", 0L)
             if (createdAt <= baseline) return
             // الحدّ يتقدّم بكلّ عنصرٍ **وصل**، مقبولاً كان أو مُسقَطاً: كان لا يتقدّم
@@ -507,7 +504,7 @@ class PulseWorker(
                 NotificationPoster.show(
                     applicationContext,
                     // معرّف ثابت لكل عنصر خادميّ: التكرار (لو وقع) يحلّ محلّ نفسه.
-                    id = ((if (private) "p:" else "g:") + item.optString("id")).hashCode(),
+                    id = ("g:" + item.optString("id")).hashCode(),
                     title = title,
                     body = body,
                     destination = destination,
@@ -528,25 +525,11 @@ class PulseWorker(
                 }
                 // الأقدم أولاً كي يظهر ترتيب الوصول طبيعياً في شريط النظام.
                 (items.length() - 1 downTo 0).mapNotNull { items.optJSONObject(it) }
-                    .forEach { handle(it, private = false) }
-            }
-            if (hasSupportHistory()) {
-                runCatching {
-                    val items = com.ali.menbaradkshk.data.MinbarApi.cancellable {
-                        com.ali.menbaradkshk.data.MinbarApi
-                            .getUser(applicationContext, "/v1/me/notifications?since=$since")
-                    }
-                        .optJSONArray("items") ?: org.json.JSONArray()
-                    (items.length() - 1 downTo 0).mapNotNull { items.optJSONObject(it) }
-                        .forEach { handle(it, private = true) }
-                }
+                    .forEach { handle(it) }
             }
         }
         if (newest > store.lastSeenNotifMs()) store.setLastSeenNotifMs(newest)
     }
-
-    private fun hasSupportHistory(): Boolean =
-        com.ali.menbaradkshk.data.SupportStore.get(applicationContext).consented()
 
     companion object {
         private const val DAY_MS = 24L * 60 * 60 * 1_000

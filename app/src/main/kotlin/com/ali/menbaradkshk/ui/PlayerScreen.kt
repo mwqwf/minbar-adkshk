@@ -113,7 +113,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.layout.SubcomposeLayout
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -349,9 +348,9 @@ fun PlayerScreen(
                             archive, vm.store, current.id, active && playback.playing && !playback.loading,
                             modifier = Modifier
                                 .weight(1f, fill = false)
-                                .heightIn(min = 56.dp, max = 196.dp),
+                                .heightIn(min = 0.dp, max = 196.dp),
                         )
-                        Spacer(Modifier.height(14.dp))
+                        Spacer(Modifier.height(8.dp))
                         Text(
                             current.displayTitle,
                             // ضغطة مطوّلة تنسخ عنوان الدرس — يستعمله الناس في المشاركة
@@ -494,7 +493,7 @@ fun PlayerScreen(
                             Text(formatDuration(position).ifBlank { "0:00" }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(formatDuration(duration), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(2.dp))
 
                         // السابق/التشغيل/التالي في الصف الأول؛ تبقى الأفعال الأخرى في صف
                         // مستقل حتى لا تضيق مساحات اللمس في العربية أو عند تكبير الخط.
@@ -547,7 +546,7 @@ fun PlayerScreen(
                                 onClick = vm.playback::next,
                             )
                         }
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(6.dp))
                         Row(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceEvenly,
@@ -591,7 +590,7 @@ fun PlayerScreen(
                                 Text("${skipSec}ث")
                             }
                         }
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(2.dp))
 
                         // السرعات الست كما في الأصل.
                         Row(
@@ -983,7 +982,7 @@ private fun ArchiveTransportButton(
 }
 
 /** أدنى ارتفاع ظاهر لمنطقة النص المشروح فوق أزرار التشغيل، بالكثافة المستقلة. */
-internal const val PLAYER_TRANSCRIPT_MIN_VISIBLE_DP = 160
+internal const val PLAYER_TRANSCRIPT_MIN_VISIBLE_DP = 200
 
 /**
  * يحجز للنص المشروح مساحة ظاهرة سخية فوق التحكّم، فيصغر الغلاف إن ضاقت الشاشة.
@@ -991,7 +990,7 @@ internal const val PLAYER_TRANSCRIPT_MIN_VISIBLE_DP = 160
  */
 internal fun playerTranscriptMinVisibleHeight(availableHeight: Dp, controlsHeight: Dp = 0.dp): Dp {
     val remaining = (availableHeight - controlsHeight).coerceAtLeast(0.dp)
-    val desired = maxOf(PLAYER_TRANSCRIPT_MIN_VISIBLE_DP.dp, availableHeight * 0.30f)
+    val desired = maxOf(PLAYER_TRANSCRIPT_MIN_VISIBLE_DP.dp, availableHeight * 0.38f)
     val cap = remaining * 0.65f
     return minOf(desired, cap).coerceAtLeast(minOf(96.dp, remaining))
 }
@@ -1036,7 +1035,9 @@ internal fun PlayerReadingScaffold(
                 Modifier
                     .fillMaxWidth()
                     .heightIn(max = headerMax.toDp())
-                    .clipToBounds()
+                    // الغلاف يتقلّص أولاً؛ فإن بقي المحتوى أطول (عنوان طويل جداً) يُمرَّر الرأس
+                    // ولا يُقصّ — فلا يضيع سطرٌ منه أبداً.
+                    .verticalScroll(rememberScrollState())
                     .padding(start = 16.dp, end = 16.dp, top = 16.dp),
             ) {
                 header()

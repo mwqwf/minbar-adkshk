@@ -44,7 +44,31 @@ class PruneSafetyTest {
         val kept = publish(ctx, store, "kept")
         assertEquals(1, store.pruneForCatalog(setOf("kept")))
         assertFalse(gone.exists())
+        assertNull(store.downloadMeta("removed"))
+        assertNotNull(store.downloadMeta("kept"))
         assertTrue(kept.exists())
+    }
+
+    @Test fun explicitRemovalClearsBothIndexes() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val store = freshStore(ctx)
+        publish(ctx, store, "explicit")
+        store.removeDownload("explicit")
+        assertFalse(store.downloads().containsKey("explicit"))
+        assertNull(store.downloadMeta("explicit"))
+    }
+
+    @Test fun repairClearsMetadataForMissingIndependentFiles() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val store = freshStore(ctx)
+        val missing = publish(ctx, store, "missing")
+        val kept = publish(ctx, store, "kept-repair")
+        assertTrue(missing.delete())
+        store.pruneForCatalog(setOf("missing", "kept-repair"))
+        assertFalse(store.downloads().containsKey("missing"))
+        assertNull(store.downloadMeta("missing"))
+        assertTrue(kept.exists())
+        assertNotNull(store.downloadMeta("kept-repair"))
     }
 
     @Test fun oldUnindexedAudioIsSweptButFreshAndIndexedAreKept() {

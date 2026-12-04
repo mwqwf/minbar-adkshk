@@ -349,9 +349,7 @@ class LocalStore private constructor(context: Context) {
         }
         // ⚠️ كتابة **واحدة** لا واحدة لكل يتيم: كل كتابة تُعيد تسلسل الملفّ
         // كلّه وترفع `revision` فتُبطل كل `remember(revision, …)` في الواجهة.
-        val json = jsonObject(KEY_DOWNLOADS)
-        orphans.keys.forEach { json.remove(it) }
-        putJson(KEY_DOWNLOADS, json)
+        removeDownloadEntries(orphans.keys)
         return orphans.size
     }
 
@@ -361,6 +359,7 @@ class LocalStore private constructor(context: Context) {
      * لحذفه. لا يُمسّ إلا ما عمره أكبر من [UNINDEXED_AUDIO_MIN_AGE_MS] (فقد يكون
      * تثبيتاً جارياً الآن)، ولا الجزئيات (`.part*`)، ولا ما يشير إليه الفهرس.
      */
+    @Synchronized
     internal fun sweepUnindexedAudio(now: Long = System.currentTimeMillis()): Int = runCatching {
         val indexed = downloads().values.map { File(it).absolutePath }.toSet()
         var removed = 0
@@ -415,10 +414,23 @@ class LocalStore private constructor(context: Context) {
 
     @Synchronized
     fun removeDownload(lessonId: String) {
-        val json = jsonObject(KEY_DOWNLOADS)
-        json.remove(lessonId)
-        putJson(KEY_DOWNLOADS, json)
-        removeDownloadMeta(lessonId)
+        removeDownloadEntries(setOf(lessonId))
+    }
+
+    /** Keep paths and metadata in the same preferences transaction, under the download-index lock. */
+    private fun removeDownloadEntries(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        val paths = jsonObject(KEY_DOWNLOADS)
+        val meta = jsonObject(KEY_DOWNLOADS_META)
+        var changed = false
+        ids.forEach { id ->
+            if (paths.has(id)) { paths.remove(id); changed = true }
+            if (meta.has(id)) { meta.remove(id); changed = true }
+        }
+        if (changed) write {
+            putString(KEY_DOWNLOADS, paths.toString())
+            putString(KEY_DOWNLOADS_META, meta.toString())
+        }
     }
 
     // ---- بيانات التنزيل الغنيّة (معمارية «المكتبة الكاملة») ----
@@ -453,14 +465,6 @@ class LocalStore private constructor(context: Context) {
                 .put("at", System.currentTimeMillis()),
         )
         writeQuiet { putString(KEY_DOWNLOADS_META, json.toString()) }
-    }
-
-    private fun removeDownloadMeta(lessonId: String) {
-        val json = jsonObject(KEY_DOWNLOADS_META)
-        if (json.has(lessonId)) {
-            json.remove(lessonId)
-            writeQuiet { putString(KEY_DOWNLOADS_META, json.toString()) }
-        }
     }
 
     /// معرّفات التنزيلات **التلقائية** (المرشَّحة للإخلاء عند ضيق المساحة)،
@@ -535,7 +539,7 @@ class LocalStore private constructor(context: Context) {
         // غياب مسار Play مؤقتاً ليس حذف المستخدم؛ أبقِ هوية الدرس إلى أن يعود موقع الحزمة.
         val valid = current.filter { (id, path) -> metadata[id]?.bundled == true || File(path).isFile }
         if (valid.size != current.size) {
-            putJson(KEY_DOWNLOADS, JSONObject(valid))
+            removeDownloadEntries(current.keys - valid.keys)
         }
     }
 

@@ -17,7 +17,7 @@ class PlayerTranscriptLayoutPolicyTest {
     fun normalPhoneKeepsAGenerousShareForAnnotatedText() {
         val height = playerTranscriptMinVisibleHeight(800.dp)
         assertTrue(height >= 160.dp)
-        assertTrue(height >= 240.dp) // 30% من 800
+        assertTrue(height >= 240.dp) // 38% من 800
     }
 
     @Test

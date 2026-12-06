@@ -179,5 +179,5 @@ object NotificationPoster {
 
 /** Suppress old contribution decisions without mutating their history or support inbox. */
 internal fun isRetiredContributionNotice(type: String?, route: String?): Boolean =
-    type?.trim() in setOf("submission", "transcript") || route?.trim() in
-        setOf("my-submissions", "minbar://my-submissions")
+    type?.trim() in setOf("submission", "transcript", "contribution", "support") || route?.trim() in
+        setOf("my-submissions", "minbar://my-submissions", "support", "minbar://support")

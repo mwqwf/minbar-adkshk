@@ -125,7 +125,7 @@ fun TrashScreen(isOwner: Boolean, onBack: () -> Unit) {
             } catch (cancel: kotlinx.coroutines.CancellationException) {
                 // ⛔ الإلغاء ليس خطأً: ابتلاعه كان يعرض «تعذّر تنفيذ العمليّة»
                 // كاذبةً على مضيف التطبيق بعد مغادرة الشاشة أثناء استعادة أو
-                // حذف نجح على الخادم غالباً. يُعاد رميه كما في SubmissionsScreen.
+                // حذف نجح على الخادم غالباً. يُعاد رميه.
                 throw cancel
             } catch (e: Exception) {
                 snack("تعذّر تنفيذ العملية: ${e.arabicReason()}")

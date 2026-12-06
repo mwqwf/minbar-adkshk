@@ -4,7 +4,6 @@ import com.ali.menbaradkshk.ui.adminbridge.feature.GUARDED_LESSON_FEATURE_ANDROI
 import com.ali.menbaradkshk.ui.adminbridge.feature.checkGuardedLessonFeatureRequest
 import com.ali.menbaradkshk.ui.adminbridge.order.GUARDED_LESSON_ORDER_ANDROID_ON
 import com.ali.menbaradkshk.ui.adminbridge.order.checkGuardedLessonOrderRequest
-import com.ali.menbaradkshk.adminsurface.support.checkGuardedSupportReplyRequest
 import com.ali.menbaradkshk.ui.adminbridge.invites.checkGuardedInviteRequest
 import com.ali.menbaradkshk.ui.adminbridge.publication.checkGuardedDiscoveryRequest
 import com.ali.menbaradkshk.ui.adminbridge.publication.checkGuardedNewLessonRequest
@@ -37,7 +36,6 @@ internal const val PRIVATE_LONG_PREPARE_ANDROID_ON = false
 internal const val GUARDED_NEW_LESSON_ANDROID_ON = false
 internal const val GUARDED_LESSON_DISCOVERY_ANDROID_ON = false
 internal const val GUARDED_INVITES_ANDROID_ON = false
-internal const val GUARDED_SUPPORT_REPLY_ANDROID_ON = false
 private val SESSION_TOKEN = Regex("ms_[0-9a-f]{64}")
 private val ACCOUNT_KEY = Regex("[0-9a-f]{64}")
 private val LONG_ROUTE = Regex(
@@ -141,15 +139,6 @@ internal object AdminLongNetwork {
     ): LongUploadResponse {
         checkGuardedInviteRequest(request)
         if (!GUARDED_INVITES_ANDROID_ON || !SESSION_TOKEN.matches(token)) throw IOException("Invite session unavailable")
-        return exchangeValidated(request, token, calls, true, beforeOpen)
-    }
-
-    suspend fun exchangeGuardedSupportReply(
-        request: LongUploadRequest, token: String, calls: AdminLongNetworkCalls, beforeOpen: () -> Unit,
-    ): LongUploadResponse {
-        checkGuardedSupportReplyRequest(request)
-        if (!GUARDED_SUPPORT_REPLY_ANDROID_ON || !SESSION_TOKEN.matches(token))
-            throw IOException("Support reply session unavailable")
         return exchangeValidated(request, token, calls, true, beforeOpen)
     }
 

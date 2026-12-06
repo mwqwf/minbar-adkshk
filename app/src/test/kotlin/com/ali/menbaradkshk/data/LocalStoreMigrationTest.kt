@@ -57,18 +57,12 @@ class LocalStoreMigrationTest {
                 "flutter.${LocalStore.KEY_DAILY_SECONDS}",
                 JSONObject(mapOf(legacyToday to 180L)).toString(),
             )
-            .putString(
-                "flutter.${LocalStore.KEY_KNOWN_SUBMISSION_STATUSES}",
-                listPrefix + JSONArray(listOf("sub-1=approved", "sub-2=rejected")),
-            )
             .commit()
 
         val store = LocalStore.get(context)
 
         assertEquals(listOf("lesson-a", "lesson-b"), store.favoriteIds())
         assertEquals(180L, store.todaySeconds())
-        assertEquals("approved", store.knownSubmissionStatuses()["sub-1"])
-        assertEquals("rejected", store.knownSubmissionStatuses()["sub-2"])
         assertTrue(store.migrationSummary().completed)
         assertTrue(legacy.contains("flutter.${LocalStore.KEY_FAVORITES}"))
     }

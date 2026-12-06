@@ -1,6 +1,5 @@
 package com.ali.menbaradkshk.ui.adminbridge
 
-import com.ali.menbaradkshk.adminsurface.support.GuardedSupportReplyClient
 import com.ali.menbaradkshk.ui.adminbridge.invites.GuardedInviteInventory
 import com.ali.menbaradkshk.ui.adminbridge.publication.GuardedNewLessonDiscoveryClient
 import com.ali.menbaradkshk.ui.adminbridge.publication.GuardedNewLessonLocalIntent
@@ -10,8 +9,6 @@ import com.ali.menbaradkshk.adminsurface.sectioncreate.GuardedSectionCreateAcces
 import com.ali.menbaradkshk.adminsurface.sectioncreate.SECTION_CREATE_PARENT_PATH
 import com.ali.menbaradkshk.adminsurface.sectioncreate.SECTION_CREATE_PATH
 import com.ali.menbaradkshk.adminsurface.sectioncreate.SectionCreateConflict
-import com.ali.menbaradkshk.adminsurface.support.GuardedSupportInboxAccess
-import com.ali.menbaradkshk.adminsurface.support.isGuardedSupportPath
 import com.ali.menbaradkshk.adminsurface.announcements.GENERAL_NOTICE_CONFIRM
 import com.ali.menbaradkshk.adminsurface.announcements.GENERAL_NOTICE_REVIEW
 import com.ali.menbaradkshk.adminsurface.announcements.GENERAL_NOTICE_WIRE_MAX
@@ -98,7 +95,6 @@ private const val TRANSCRIPT_PUBLICATION_ANDROID_ON = false
 private const val TRANSCRIPT_IMAGES_ANDROID_ON = false
 private const val SECTION_RENAME_ANDROID_ON = false
 private const val MODERATOR_ROSTER_ANDROID_ON = false
-private const val SUPPORT_INBOX_ANDROID_ON = false
 private const val SECTION_CREATE_ANDROID_ON = false
 private const val GENERAL_NOTICE_ANDROID_ON = false
 private const val GUARDED_ALERT_MARK_ANDROID_ON = false
@@ -130,8 +126,6 @@ internal enum class AdminServerCapability(val wireName: String) {
     AcceptTranscript("canAcceptPendingTranscriptReview"),
     RenameSection("canRenameSections"),
     ReadRoster("canReadModeratorRoster"),
-    ReadSupportInbox("canReadGuardedSupportInbox"),
-    ReplyGuardedSupport("canReplyGuardedSupport"),
     CreateSection("canCreateGuardedSections"),
     PublishGeneralNotice("canPublishGuardedGeneralNotice"),
     MarkGuardedAlert("canMarkGuardedAlertRead"),
@@ -156,8 +150,6 @@ internal data class AdminGrant(
     val canAcceptPendingTranscriptReview: Boolean = false,
     val canRenameSections: Boolean = false,
     val canReadModeratorRoster: Boolean = false,
-    val canReadGuardedSupportInbox: Boolean = false,
-    val canReplyGuardedSupport: Boolean = false,
     val canCreateGuardedSections: Boolean = false,
     val canMarkGuardedAlertRead: Boolean = false,
     val canSuspendModerators: Boolean = false,
@@ -197,8 +189,6 @@ internal fun decodeAdminGrant(response: JSONObject): AdminGrant? {
         canAcceptPendingTranscriptReview = canAcceptPendingTranscriptReview(response),
         canRenameSections = role == AdminRole.Owner && response.opt("canRenameSections") == true,
         canReadModeratorRoster = role == AdminRole.Owner && response.opt("canReadModeratorRoster") == true,
-        canReadGuardedSupportInbox = role == AdminRole.Owner && response.opt("canReadGuardedSupportInbox") == true,
-        canReplyGuardedSupport = role == AdminRole.Owner && response.opt("canReplyGuardedSupport") == true,
         canCreateGuardedSections = role == AdminRole.Owner && response.opt("canCreateGuardedSections") == true,
         canSaveGuardedTranscriptDraft = role == AdminRole.Owner && response.opt("canSaveGuardedTranscriptDraft") == true,
         canSaveGuardedTranscriptDraftImage = role == AdminRole.Owner && response.opt("canSaveGuardedTranscriptDraftImage") == true,
@@ -279,8 +269,6 @@ internal class VerifiedAdminSession internal constructor(
         AdminServerCapability.AcceptTranscript -> sessionGrant.canAcceptPendingTranscriptReview
         AdminServerCapability.RenameSection -> sessionGrant.canRenameSections
         AdminServerCapability.ReadRoster -> sessionGrant.canReadModeratorRoster
-        AdminServerCapability.ReadSupportInbox -> sessionGrant.canReadGuardedSupportInbox
-        AdminServerCapability.ReplyGuardedSupport -> sessionGrant.canReplyGuardedSupport
         AdminServerCapability.CreateSection -> sessionGrant.canCreateGuardedSections
         AdminServerCapability.PublishGeneralNotice -> sessionGrant.canPublishGuardedGeneralNotice
         AdminServerCapability.MarkGuardedAlert -> sessionGrant.canMarkGuardedAlertRead
@@ -303,6 +291,9 @@ internal class VerifiedAdminSession internal constructor(
     }
 
     internal fun close() { closeOnce() }
+
+    /** هل هذه الجلسة مفتوحة ومطابقة للمنح والرمز نفسيهما؟ (لإبقائها دون إعادة تركيب). */
+    internal fun matches(grant: AdminGrant, other: String): Boolean = open && sessionGrant == grant && token == other
     /**
      * Local ordered merge/preview (device-only, never uploads) is offered to any open,
      * server-verified admin session (owner or supervisor via /admin/whoami). The production
@@ -725,37 +716,6 @@ internal class VerifiedAdminSession internal constructor(
             } catch (e: AdminBridgeFailure) {
                 if (e.statusCode == 401 || e.statusCode == 403) invalidate()
                 if (e.statusCode == 409) throw SectionCreateConflict()
-                throw e
-            }
-        }
-    }
-
-    private fun guardedSupportAllowed(): Boolean = SUPPORT_INBOX_ANDROID_ON && open &&
-        role == AdminRole.Owner && hasServerCapability(AdminServerCapability.ReadSupportInbox) &&
-        token.matches(Regex("ms_[0-9a-f]{64}"))
-
-    fun guardedSupportReplyClient(): GuardedSupportReplyClient? {
-        fun allowed() = GUARDED_SUPPORT_REPLY_ANDROID_ON && guardedSupportAllowed() &&
-            hasServerCapability(AdminServerCapability.ReplyGuardedSupport)
-        if (!allowed()) return null
-        return GuardedSupportReplyClient(::allowed,LongUploadTransport { request, guard ->
-            try { AdminLongNetwork.exchangeGuardedSupportReply(request,token,longCalls,guard) }
-            catch (e: AdminBridgeFailure) {
-                if (e.statusCode == 401 || e.statusCode == 403) invalidate()
-                throw e
-            }
-        })
-    }
-
-    fun guardedSupportInboxAccess(): GuardedSupportInboxAccess? {
-        if (!guardedSupportAllowed()) return null
-        return GuardedSupportInboxAccess(::guardedSupportAllowed) { path ->
-            require(isGuardedSupportPath(path))
-            try {
-                AdminBridgeApi.send("GET", path, token = token, responseLimit = 1_300_000,
-                    requirePrivateJson = true, beforeOpen = { check(guardedSupportAllowed()) })
-            } catch (e: AdminBridgeFailure) {
-                if (e.statusCode == 401 || e.statusCode == 403) invalidate()
                 throw e
             }
         }

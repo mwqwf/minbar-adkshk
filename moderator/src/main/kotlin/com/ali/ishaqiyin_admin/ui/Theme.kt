@@ -10,7 +10,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
-import com.ali.ishaqiyin_admin.ui.chat.ChatColors
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  هويّة لوحة الإدارة — مشتقّة من أيقونة اللوحة نفسها.
@@ -71,7 +70,6 @@ val kGold = Gold900 // كان #D4AF37 (2.10) — راسب نصّاً على ال
 val kOrange = Orange800 // كان #E67E22 (2.85)
 val kGreen = Green800 // كان #27AE60 (2.87)
 val kBlue = Blue800 // كان #2980B9 (4.30)
-val kPurple = Color(0xFF7D3C98)
 
 /**
  * حدود الحقول في الأصل (inputDecorationTheme). كانت #CCE3E3 بتباين 1.34 —
@@ -175,20 +173,13 @@ private val AdminShapes = Shapes(
 fun MinbarAdminTheme(
     // اللوحة تتبع سمة النظام. كان هذا مثبَّتاً على `false` ريثما تُحوَّل
     // الشاشات من ألوانها الفاتحة الثابتة إلى أدوار السمة؛ اكتمل التحويل
-    // (‏~‏400 موضع في كل الشاشات و`ui/chat/`) فرُفع التثبيت.
+    // (‏~‏400 موضع في كل الشاشات) فرُفع التثبيت.
     // ⚠️ من يضيف شاشة جديدة: استعمل `MaterialTheme.colorScheme` والمُلحقات
     // المتكيّفة (`adminGold` وأخواتها) لا ألواناً ثابتة، وإلا ظهرت بيضاء
     // فوق خلفيّة داكنة.
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit,
 ) {
-    // مصدر سمة الدردشة صار هنا لا في WhatsAppChatBackground: شاشتا
-    // «المحادثات» و«معلومات المجموعة» تقرآن ChatColors بلا المرور بخلفيّة
-    // الدردشة، فكانتا تُرسمان بقيم الفاتح في الوضع الداكن (نصّ kTealDark فوق
-    // Ink900 ≈ 1.5:1) حتّى تُزار المجموعة فتنقلب الألوان فجأة.
-    // السمة سلف كلّ الشاشات فتُكتب القيمة قبل أن يقرأها أيّ مستهلك ⇒ بلا وميض،
-    // والشرط يمنع كتابة عقيمة تُعيد التأليف بلا داعٍ.
-    if (ChatColors.dark != darkTheme) ChatColors.dark = darkTheme
     MaterialTheme(
         colorScheme = if (darkTheme) AdminDarkColors else AdminLightColors,
         shapes = AdminShapes,

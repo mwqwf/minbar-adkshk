@@ -1,7 +1,6 @@
 package com.ali.menbaradkshk.ui
 
 import android.app.Application
-import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
@@ -15,7 +14,6 @@ import com.ali.menbaradkshk.data.NotificationsRepository
 import com.ali.menbaradkshk.data.TranscriptRepository
 import com.ali.menbaradkshk.media.PlaybackController
 import com.ali.menbaradkshk.notification.BackgroundScheduler
-import com.ali.menbaradkshk.util.Mp3FormatException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -27,7 +25,6 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
 sealed interface Route {
     // تبويبات الشريط السفلي الأربعة («قوائمي» حُذف بأمر المالك؛ بيانات المستخدم محفوظة في المخزن).

@@ -4,8 +4,6 @@ import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +19,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Audiotrack
 import androidx.compose.material.icons.filled.Campaign
@@ -30,10 +27,7 @@ import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.GppMaybe
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.HowToVote
 import androidx.compose.material.icons.filled.RestoreFromTrash
-import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.automirrored.filled.ManageSearch
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -57,7 +51,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -77,15 +70,11 @@ import androidx.navigation.NavHostController
 import com.ali.ishaqiyin_admin.data.AdminAlert
 import com.ali.ishaqiyin_admin.data.AdminAlertsFeed
 import com.ali.ishaqiyin_admin.data.AdminRepository
-import com.ali.ishaqiyin_admin.data.AnalyticsRepository
 import com.ali.ishaqiyin_admin.data.AuthService
 import com.ali.ishaqiyin_admin.data.Lesson
 import com.ali.ishaqiyin_admin.data.OwnerReviewRepository
 import com.ali.ishaqiyin_admin.data.SuspiciousLessonReview
-import com.ali.ishaqiyin_admin.data.TranscriptsRepository
 import com.ali.ishaqiyin_admin.data.TrashRepository
-import com.ali.ishaqiyin_admin.data.SubmissionsRepository
-import com.ali.ishaqiyin_admin.data.SupportRepository
 import com.ali.ishaqiyin_admin.data.UploadQueue
 import com.ali.ishaqiyin_admin.data.needsAttention
 import kotlinx.coroutines.CoroutineScope
@@ -111,8 +100,7 @@ import kotlinx.coroutines.withContext
  *
  * ⚠️ تبديل الحساب يُسقط المخزون كلّه — وإلّا بقي مستمع يقرأ ببريد سابق.
  *
- * مرئيّ للوحدة كلّها لا للملفّ وحده: شاشة المساهمات تقرأ العدد نفسه
- * من هذا المخزون بدل ربط مستمعَي Firestore من جديد.
+ * مرئيّ للوحدة كلّها لا للملفّ وحده.
  */
 internal object DashboardBadges {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -136,21 +124,6 @@ internal object DashboardBadges {
         }
         return cache.getOrPut(key) { create().stateIn(scope, sharing, initial) } as StateFlow<T>
     }
-
-    fun pendingAudio(): StateFlow<Int> =
-        shared("submissions", 0) { SubmissionsRepository.watchPendingCount() }
-
-    fun pendingTranscripts(): StateFlow<Int> =
-        shared("transcripts", 0) { TranscriptsRepository.watchPendingCount() }
-
-    /**
-     * 📬 رسائل المستخدمين غير المقروءة — **للمالك وحده** تدفّقٌ حقيقيّ:
-     * قواعد الخيوط تخصّه، فربط مستمع لغيره رفضُ صلاحيّة متكرّر بلا فائدة.
-     */
-    fun supportUnread(isOwner: Boolean): StateFlow<Int> =
-        shared("support:$isOwner", 0) {
-            if (isOwner) SupportRepository.watchUnreadCount() else flowOf(0)
-        }
 
     // ⛔ watchCount تدفّق يبثّ قيمة واحدة ثم يكتمل: مشاركته بمهلة الـ30 ثانية
     // كانت تُبقي عدّاً قديماً بعد تفريغ السلة والعودة السريعة إلى اللوحة
@@ -333,7 +306,6 @@ fun DashboardScreen(isOwner: Boolean, nav: NavHostController) {
                 }
             }
             item {
-                TodayHealthCard(isOwner = isOwner, nav = nav)
                 TodayTasksCard(isOwner = isOwner, unreadAlerts = unreadAlerts, nav = nav)
                 Spacer(Modifier.height(12.dp))
             }
@@ -380,96 +352,6 @@ fun DashboardScreen(isOwner: Boolean, nav: NavHostController) {
     }
 }
 
-/**
- * 🩺 «صحة اليوم»: بطاقة واحدة مضغوطة تلخّص ما ينتظر المشرف الآن —
- * «بانتظارك: N مساهمة، N نصّ مشروح، N رسالة دعم» — كلّ رقم ينقل لشاشته،
- * وتختفي كلّياً إن كان كلّ شيء صفراً.
- *
- * ⚠️ بلا استعلام واحد جديد: الأرقام كلّها من تدفّقات [DashboardBadges]
- * المشتركة نفسها التي تغذّي الشارات و«مهامّي اليوم».
- */
-@Composable
-private fun TodayHealthCard(isOwner: Boolean, nav: NavHostController) {
-    val pendingAudio by DashboardBadges.pendingAudio().collectAsState()
-    val pendingTranscripts by DashboardBadges.pendingTranscripts().collectAsState()
-    val supportUnread by DashboardBadges.supportUnread(isOwner).collectAsState()
-    if (pendingAudio + pendingTranscripts + supportUnread == 0) return
-
-    // الوجهة (تبويب المساهمات) محمولة صراحةً في البنية — لا استنتاج هشّ
-    // بمطابقة نصّ الرقاقة.
-    data class HealthEntry(
-        val count: Int,
-        val label: String,
-        val route: String,
-        val submissionsTab: Int? = null,
-    )
-    val entries = listOf(
-        HealthEntry(
-            pendingAudio,
-            arabicCount(pendingAudio, "مساهمة", "مساهمتان", "مساهمات", "مساهمة"),
-            Routes.SUBMISSIONS,
-            submissionsTab = 0,
-        ),
-        HealthEntry(
-            pendingTranscripts,
-            arabicCount(pendingTranscripts, "نصّ مشروح", "نصّان مشروحان", "نصوص مشروحة", "نصّاً مشروحاً"),
-            Routes.SUBMISSIONS,
-            submissionsTab = 1,
-        ),
-        HealthEntry(
-            supportUnread,
-            arabicCount(supportUnread, "رسالة دعم", "رسالتا دعم", "رسائل دعم", "رسالة دعم"),
-            Routes.SUPPORT,
-        ),
-    ).filter { it.count > 0 }
-
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .background(adminGold.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            "بانتظارك:",
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary,
-        )
-        Spacer(Modifier.size(8.dp))
-        // تمرير أفقي: الشاشات الضيّقة كانت تقصّ الرقاقات الزائدة.
-        Row(
-            Modifier
-                .weight(1f)
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            entries.forEach { entry ->
-                Text(
-                    "${entry.count} ${entry.label}",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .background(
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
-                            RoundedCornerShape(999.dp),
-                        )
-                        .clickable {
-                            // تبويب المساهمات المناسب قبل التنقّل (صوت/نصوص).
-                            entry.submissionsTab?.let { SubmissionsTarget.set(it) }
-                            nav.navigate(entry.route)
-                        }
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                )
-            }
-        }
-    }
-    Spacer(Modifier.height(12.dp))
-}
-
 /** بند واحد في «مهامّي اليوم». */
 private data class TodayTask(
     val icon: ImageVector,
@@ -484,28 +366,14 @@ private data class TodayTask(
  * سطر ينقل مباشرة إلى شاشته.
  *
  * ⚠️ بلا استعلام واحد جديد: كلّ الأرقام من التدفّقات المشتركة نفسها التي
- * تغذّي شارات شبكة الإجراءات، و«الدروس بلا نصّ مشروح» من لقطة التحليلات
- * المحفوظة محليّاً (قراءة قرص لا شبكة).
+ * تغذّي شارات شبكة الإجراءات.
  */
 @Composable
 private fun TodayTasksCard(isOwner: Boolean, unreadAlerts: Int, nav: NavHostController) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val pendingAudio by DashboardBadges.pendingAudio().collectAsState()
-    val pendingTranscripts by DashboardBadges.pendingTranscripts().collectAsState()
     val suspicious by DashboardBadges.suspicious(isOwner).collectAsState()
     val trashCount by DashboardBadges.trash().collectAsState()
     val featured by DashboardBadges.featured().collectAsState()
-    val supportUnread by DashboardBadges.supportUnread(isOwner).collectAsState()
     val queue by UploadQueue.items.collectAsState()
-    // ⛔ كانت `loadCache` (قراءة SharedPreferences + فكّ JSON للقطة التحليلات)
-    // تُنفَّذ داخل `remember` أثناء التركيب على خيط الواجهة — الآن على IO
-    // بعد التركيب، والقيمة تبدأ صفراً فلا يظهر السطر إلّا حين تصل فعلاً.
-    val missingTranscripts by produceState(0) {
-        value = withContext(Dispatchers.IO) {
-            AnalyticsRepository.loadCache(context)?.missingTranscripts ?: 0
-        }
-    }
-
     val now = System.currentTimeMillis()
     // ⚠️ كان العدّ على `parked` وحدها، والدرس الذي انقطع رفعه أو فشل دون بلوغ
     // سقف المحاولات لا يُركن — فلا تنبيه في أيّ مكان بينما هو عالق فعلاً.
@@ -551,59 +419,6 @@ private fun TodayTasksCard(isOwner: Boolean, unreadAlerts: Int, nav: NavHostCont
                 ),
             )
         }
-        // 📬 رسالة مستخدم تنتظر ردّاً: إنسانٌ ينتظر جواباً، فتسبق ما ينتظر
-        // مراجعةً. (بلا استعلام جديد — نفس تدفّق شارة اللوحة.)
-        if (supportUnread > 0) {
-            add(
-                TodayTask(
-                    icon = Icons.Filled.Forum,
-                    text = arabicCount(
-                        supportUnread,
-                        "رسالة جديدة من مستخدم",
-                        "رسالتان جديدتان من مستخدمين",
-                        "رسائل جديدة من المستخدمين",
-                        "رسالة جديدة من المستخدمين",
-                    ),
-                    onClick = { nav.navigate(Routes.SUPPORT) },
-                ),
-            )
-        }
-        if (pendingAudio > 0) {
-            add(
-                TodayTask(
-                    icon = Icons.Filled.HowToVote,
-                    text = arabicCount(
-                        pendingAudio,
-                        "مساهمة صوتيّة تنتظر قرارك",
-                        "مساهمتان صوتيّتان تنتظران قرارك",
-                        "مساهمات صوتيّة تنتظر قرارك",
-                        "مساهمةً صوتيّة تنتظر قرارك",
-                    ),
-                    onClick = {
-                        SubmissionsTarget.set(0)
-                        nav.navigate(Routes.SUBMISSIONS)
-                    },
-                ),
-            )
-        }
-        if (pendingTranscripts > 0) {
-            add(
-                TodayTask(
-                    icon = Icons.AutoMirrored.Filled.MenuBook,
-                    text = arabicCount(
-                        pendingTranscripts,
-                        "نصّ مشروح ينتظر مراجعتك",
-                        "نصّان مشروحان ينتظران مراجعتك",
-                        "نصوص مشروحة تنتظر مراجعتك",
-                        "نصّاً مشروحاً تنتظر مراجعتك",
-                    ),
-                    onClick = {
-                        SubmissionsTarget.set(1)
-                        nav.navigate(Routes.SUBMISSIONS)
-                    },
-                ),
-            )
-        }
         if (expiring.isNotEmpty()) {
             val hours = ((expiring.first() - now) / 3_600_000L).toInt()
             val label = if (expiring.size == 1) {
@@ -637,21 +452,6 @@ private fun TodayTasksCard(isOwner: Boolean, unreadAlerts: Int, nav: NavHostCont
                         "تنبيهاً جديداً لم تطّلع عليه",
                     ),
                     onClick = { nav.navigate(Routes.ALERTS) },
-                ),
-            )
-        }
-        if (missingTranscripts > 0) {
-            add(
-                TodayTask(
-                    icon = Icons.AutoMirrored.Filled.MenuBook,
-                    text = arabicCount(
-                        missingTranscripts,
-                        "درس بلا نصّ مشروح",
-                        "درسان بلا نصّ مشروح",
-                        "دروس بلا نصّ مشروح",
-                        "درساً بلا نصّ مشروح",
-                    ),
-                    onClick = { nav.navigate(Routes.ANALYTICS) },
                 ),
             )
         }
@@ -756,15 +556,8 @@ private class GridColors(
     val gold: Color,
     val danger: Color,
     val orange: Color,
-    val purple: Color,
     val green: Color,
 )
-
-/**
- * بنفسجيّ «التحليلات» على الداكن: لا سلّم بنفسجيّاً في `Theme.kt`، وهذه
- * الدرجة تعطي 8.65 على السطح الداكن وتبقى متمايزة عن بقيّة ألوان الشبكة.
- */
-private val PurpleOnDark = Color(0xFFC9A2E8)
 
 @Composable
 private fun gridColors(): GridColors {
@@ -777,7 +570,6 @@ private fun gridColors(): GridColors {
         gold = adminGold,
         danger = if (dark) scheme.error else kDanger,
         orange = adminOrange,
-        purple = if (dark) PurpleOnDark else kPurple,
         green = adminGreen,
     )
 }
@@ -787,18 +579,13 @@ private fun gridColors(): GridColors {
 private fun ActionsGrid(isOwner: Boolean, nav: NavHostController) {
     // كلّ الشارات من التدفّقات المشتركة (WhileSubscribed): لا إعادة ربط
     // كاملة لمستمعي Firestore مع كلّ رجوع إلى اللوحة.
-    val pendingAudioSubmissions by DashboardBadges.pendingAudio().collectAsState()
-    val pendingTranscripts by DashboardBadges.pendingTranscripts().collectAsState()
     val trashCount by DashboardBadges.trash().collectAsState()
-    // شارة «المساهمات» = الدروس الصوتية + النصوص المشروحة المعلّقة معاً.
-    val pendingSubmissions = pendingAudioSubmissions + pendingTranscripts
     // عدد المميّزة السارية فقط (ما انتهت مدّته لا يُعدّ).
     val featured by DashboardBadges.featured().collectAsState()
     val featuredActive = featured.count {
         it.featuredUntilMs == null || it.featuredUntilMs > System.currentTimeMillis()
     }
     val suspicious by DashboardBadges.suspicious(isOwner).collectAsState()
-    val supportUnread by DashboardBadges.supportUnread(isOwner).collectAsState()
     val c = gridColors()
 
     data class ActionSpec(
@@ -849,47 +636,14 @@ private fun ActionsGrid(isOwner: Boolean, nav: NavHostController) {
                 ),
             ),
         )
-        // 📥 المساهمات تبقى بطاقةً مستقلّة: صندوق وارد ينتظر قراراً، ودفنه
-        // داخل مجموعة يؤخّر ما يجب أن يُرى فوراً.
-        add(
-            ActionSpec(
-                Icons.Filled.HowToVote, c.gold, "المساهمات",
-                "دروس ونصوص المستمعين", pendingSubmissions, Routes.SUBMISSIONS,
-            ),
-        )
-        // 📈 قياس الأثر وسماع المستمعين وجهان لشيء واحد.
-        add(
-            ActionSpec(
-                Icons.Filled.Insights, c.purple, "التحليلات والتفاعل",
-                if (isOwner) "الاستماع والأقسام والملاحظات" else "الاستماع والأقسام النشطة", 0, "",
-                entries = buildList {
-                    add(
-                        ActionSpec(
-                            Icons.Filled.Insights, c.purple, "التحليلات والأثر",
-                            "الاستماع والأقسام النشطة", 0, Routes.ANALYTICS,
-                        ),
-                    )
-                    // ⛔ `/admin/feedback` للمالك وحده على الخادم (ownerOnlyPath):
-                    // كان الباب يظهر للمشرف فيفتح شاشةً لا تعرض إلا «للمالك فقط».
-                    if (isOwner) {
-                        add(
-                            ActionSpec(
-                                Icons.Filled.Forum, c.green, "تفاعل المستمعين",
-                                "الملاحظات والبلاغات", 0, Routes.FEEDBACK,
-                            ),
-                        )
-                    }
-                },
-            ),
-        )
         // ⚙️ الإدارة: الحسابات والصلاحيات، ومراجعة المالك، وضبط تذكير
         // التحديث. (هذا الأخير كان **بلا أيّ مدخل في الواجهة** — شاشة
         // مبنيّة لا يصلها أحد، فبقي رقم الإصدار المنشور قديماً.)
         add(
             ActionSpec(
                 Icons.Filled.VerifiedUser, c.teal, "الإدارة",
-                if (isOwner) "الرسائل والمشرفون والمراجعة" else "صلاحيتك وحسابك",
-                suspicious.size + supportUnread, "",
+                if (isOwner) "المشرفون والمراجعة والملاحظات" else "صلاحيتك وحسابك",
+                suspicious.size, "",
                 entries = buildList {
                     add(
                         ActionSpec(
@@ -909,13 +663,11 @@ private fun ActionsGrid(isOwner: Boolean, nav: NavHostController) {
                     )
                     // لغير المالك لا يُنشأ شيء من هذه، فلا يظهر له أثر.
                     if (isOwner) {
-                        // 📬 صندوق رسائل المستخدمين — أوّل أبواب «الإدارة»
-                        // لأنّ خلفه إنساناً ينتظر جواباً.
+                        // ⛔ `/admin/feedback` للمالك وحده على الخادم (ownerOnlyPath).
                         add(
                             ActionSpec(
-                                Icons.Filled.Forum, c.green, "رسائل المستخدمين",
-                                "اقتراحات وبلاغات وأسئلة",
-                                supportUnread, Routes.SUPPORT,
+                                Icons.Filled.Forum, c.green, "تفاعل المستمعين",
+                                "الملاحظات والبلاغات", 0, Routes.FEEDBACK,
                             ),
                         )
                         add(

@@ -16,11 +16,11 @@
 |---|---|
 | `.agents/` | 26 |
 | `.github/` | 9 |
-| `app/` | 377 |
+| `app/` | 339 |
 | `core_pack/` | 2 |
 | `docs/` | 7 |
 | `gradle/` | 2 |
-| `moderator/` | 104 |
+| `moderator/` | 91 |
 | `more_pack/` | 2 |
 | `rest_pack/` | 2 |
 | `tools/` | 25 |

@@ -1133,7 +1133,6 @@ class LocalStore private constructor(context: Context) {
 
     fun notificationLastSeenMs(): Long = long(KEY_NOTIFICATION_SEEN)
     fun setNotificationLastSeenMs(value: Long) = write { putLong(KEY_NOTIFICATION_SEEN, value) }
-    fun submissionsLastSeenMs(): Long = long(KEY_SUBMISSIONS_SEEN)
     /// 💓 النبض التكيّفي (بديل FCM): لحظة آخر نبضة، وأحدث إشعار أُشعر به،
     /// وآخر علامة محتوى نُبض لها — لا تُبطل `revision` فلا واجهة تُعاد لأجلها.
     fun lastPulseMs(): Long = long(KEY_LAST_PULSE)
@@ -1142,7 +1141,6 @@ class LocalStore private constructor(context: Context) {
     fun setLastSeenNotifMs(value: Long) = writeQuiet { putLong(KEY_LAST_SEEN_NOTIF, value) }
     fun lastPulseContentMs(): Long = long(KEY_LAST_PULSE_CONTENT)
     fun setLastPulseContentMs(value: Long) = writeQuiet { putLong(KEY_LAST_PULSE_CONTENT, value) }
-    fun setSubmissionsLastSeenMs(value: Long) = write { putLong(KEY_SUBMISSIONS_SEEN, value) }
     fun dismissedNotificationIds(): List<String> = stringList(KEY_DISMISSED_NOTIFICATIONS)
     fun dismissNotification(id: String) {
         val values = dismissedNotificationIds().toMutableList()
@@ -1609,21 +1607,6 @@ class LocalStore private constructor(context: Context) {
 
     fun submitterName(): String = string(KEY_SUBMITTER_NAME)
     fun setSubmitterName(value: String) = write { putString(KEY_SUBMITTER_NAME, value.trim()) }
-    fun knownSubmissionStatuses(): Map<String, String> {
-        val raw = string(KEY_KNOWN_SUBMISSION_STATUSES, "{}")
-        runCatching { JSONObject(raw).stringMap() }.getOrNull()?.let { return it }
-
-        // Older Flutter versions stored "id=status" entries as a StringList.
-        return runCatching {
-            JSONArray(raw).strings().mapNotNull { item ->
-                val separator = maxOf(item.lastIndexOf('='), item.lastIndexOf('|'))
-                if (separator <= 0 || separator == item.lastIndex) null
-                else item.substring(0, separator) to item.substring(separator + 1)
-            }.toMap()
-        }.getOrDefault(emptyMap())
-    }
-    fun setKnownSubmissionStatuses(value: Map<String, String>) =
-        putJson(KEY_KNOWN_SUBMISSION_STATUSES, JSONObject(value))
 
     fun trackEvent(name: String) {
         val values = intMap(KEY_ANALYTICS).toMutableMap()
@@ -1878,6 +1861,7 @@ class LocalStore private constructor(context: Context) {
         const val KEY_LAST_PULSE = "pulse_last_ms"
         const val KEY_LAST_SEEN_NOTIF = "pulse_last_seen_notif_ms"
         const val KEY_LAST_PULSE_CONTENT = "pulse_last_content_ms"
+        // مفاتيح قديمة لميزة المساهمات المحذوفة: تبقى هنا ليمحوها «حذف بياناتي» من الأجهزة المحدَّثة.
         const val KEY_SUBMISSIONS_SEEN = "my_subs_seen_ms"
         const val KEY_NOTIFICATIONS = "notif_enabled"
         const val KEY_DISMISSED_NOTIFICATIONS = "notif_dismissed"

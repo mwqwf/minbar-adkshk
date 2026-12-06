@@ -251,18 +251,6 @@ data class Bookmark(
     val savedAtMs: Long,
 )
 
-data class LessonSubmission(
-    val id: String,
-    val title: String,
-    val categoryName: String,
-    val subcategoryName: String,
-    val status: String,
-    val rejectReason: String,
-    val storagePath: String,
-    val createdAtMs: Long,
-    val decidedAtMs: Long,
-)
-
 data class NotificationItem(
     val id: String,
     val title: String,

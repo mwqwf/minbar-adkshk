@@ -18,12 +18,11 @@ import org.json.JSONObject
 /**
  * 🔔 خلاصة الإشعارات — من `minbar-api` (قرار 2026-09-10):
  * - **العامة** (`/v1/notifications`): ما يبثّه المشرفون للجميع.
- * - **الخاصة**: ردود الدعم لمن راسل من قبل؛ قرارات المساهمات السابقة لا تُعرض.
+ * - إشعارات المساهمات والدعم القديمة القادمة من الخادم تُتجاهل بسلام.
  * استطلاعٌ خفيف كل خمس دقائق ما دامت الشاشة تجمع، بدل مستمعي Firestore.
  */
 class NotificationsRepository(
     private val context: Context,
-    private val hasSupportHistory: () -> Boolean = { false },
     private val installedAtMs: () -> Long = { 0L },
 ) {
     private companion object {
@@ -45,7 +44,6 @@ class NotificationsRepository(
 
     fun stream(limit: Long = 30): Flow<List<NotificationItem>> = callbackFlow {
         var publicItems = listOf<NotificationItem>()
-        var privateItems = listOf<NotificationItem>()
         // ⚠️ الشبكة على IO لا على سياق الجامع: التدفّق يُجمع من `viewModelScope`
         // (الخيط الرئيسي)، وكان `MinbarApi` يُنادى عليه فيرمي
         // `NetworkOnMainThreadException` في كل دورة ويُبتلع في `runCatching` —
@@ -53,7 +51,7 @@ class NotificationsRepository(
         val scope = CoroutineScope(coroutineContext + Job() + kotlinx.coroutines.Dispatchers.IO)
 
         fun emit() {
-            val items = (publicItems + privateItems)
+            val items = publicItems
                 .sortedByDescending(NotificationItem::createdAtMs)
                 .take(limit.toInt())
             trySend(items)
@@ -65,15 +63,6 @@ class NotificationsRepository(
                     publicItems = MinbarApi.notifications(cutoffMs(), limit.toInt()).toItems("public")
                     emit()
                 }.onFailure { Log.w(TAG, "تعذّرت قراءة الإشعارات العامة", it) }
-                if (hasSupportHistory()) {
-                    runCatching {
-                        privateItems = (
-                            MinbarApi.getUser(context, "/v1/me/notifications?since=${cutoffMs()}")
-                                .optJSONArray("items") ?: JSONArray()
-                            ).toItems("private")
-                        emit()
-                    }.onFailure { Log.w(TAG, "تعذّرت قراءة إشعارات المستخدم", it) }
-                }
                 delay(POLL_MS)
             }
         }

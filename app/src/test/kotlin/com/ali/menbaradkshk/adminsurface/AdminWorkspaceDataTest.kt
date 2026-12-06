@@ -25,23 +25,6 @@ class AdminWorkspaceDataTest {
     }
 
     @Test
-    fun submissionsUseRealEndpointAndDoNotExposeCredentialsFromResponse() = runBlocking {
-        var requested = ""
-        val fake = AdminWorkspaceApi { path ->
-            requested = path
-            JSONObject("""{"items":[
-                {"title":"منشور","status":"approved","created_at_ms":900},
-                {"title":"معلّق","status":"pending","created_at_ms":500,"fcm_token":"test-do-not-display"}
-            ]}""")
-        }
-        val result = loadRows(Page.SUBMISSIONS, AdminWorkspaceRole.SUPERVISOR, fake)
-        assertEquals("/admin/submissions?status=all&limit=500", requested)
-        assertEquals(listOf("معلّق", "منشور"), result.map { it.title })
-        assertEquals(listOf("بانتظار المراجعة", "مقبول"), result.map { it.description })
-        assertTrue(result.none { "test-do-not-display" in it.toString() })
-    }
-
-    @Test
     fun missingStatsDoesNotPretendToBeZero() = runBlocking {
         val incomplete = AdminWorkspaceApi { JSONObject("""{"lessons":2}""") }
         val result = runCatching { loadRows(Page.STATS, AdminWorkspaceRole.OWNER, incomplete) }

@@ -8,10 +8,6 @@ import android.content.SharedPreferences
 @SuppressLint("StaticFieldLeak")
 object AppPrefs {
     private const val FILE = "minbar_admin_prefs"
-    private const val KEY_CHAT_MUTED = "admin_chat_muted_v1"
-    private const val KEY_AUTO_DOWNLOAD = "chat_auto_download_v1"
-    private const val KEY_AUDIO_SPEED = "chat_audio_speed_v1"
-
     // آخر قسم استُعمل في «إضافة درس» — أغلب الدروس تُضاف إلى القسم نفسه
     // تباعاً، فإعادة اختياره تلقائياً توفّر نقرتين في كلّ درس.
     private const val KEY_LAST_ADD_CATEGORY = "last_add_category_v1"
@@ -30,21 +26,8 @@ object AppPrefs {
     private val prefs: SharedPreferences
         get() = appContext.getSharedPreferences(com.ali.ishaqiyin_admin.data.AdminSession.scopedName(FILE), Context.MODE_PRIVATE)
 
-    /** مجلّد وسائط الدردشة المخزَّنة على الجهاز. */
+    /** سياق التطبيق المهيَّأ. */
     val context: Context get() = appContext
-
-    var chatMuted: Boolean
-        get() = prefs.getBoolean(KEY_CHAT_MUTED, false)
-        set(value) = prefs.edit().putBoolean(KEY_CHAT_MUTED, value).apply()
-
-    var autoDownloadMedia: Boolean
-        get() = prefs.getBoolean(KEY_AUTO_DOWNLOAD, true)
-        set(value) = prefs.edit().putBoolean(KEY_AUTO_DOWNLOAD, value).apply()
-
-    /** سرعة تشغيل الصوتيّات المختارة (1× / 1.5× / 2×) — تُستعاد بين الجلسات. */
-    var audioSpeed: Float
-        get() = prefs.getFloat(KEY_AUDIO_SPEED, 1f)
-        set(value) = prefs.edit().putFloat(KEY_AUDIO_SPEED, value).apply()
 
     /**
      * هل طُلب إذن الصور (لشريحة «إرفاق لقطة الشاشة الأخيرة»)؟ يُطلب مرّة

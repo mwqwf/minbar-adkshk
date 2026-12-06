@@ -3,11 +3,14 @@ package com.ali.menbaradkshk.util
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 import java.io.RandomAccessFile
 
 internal enum class SharedTranscriptImageType(val extension: String, val mime: String) {
     JPEG("jpg", "image/jpeg"), PNG("png", "image/png"), WEBP("webp", "image/webp"),
 }
+
+internal class SharedSizeExceeded : IOException("file_too_large")
 
 internal class InvalidSharedTranscriptImage : IOException("Unsupported or incomplete shared image")
 
@@ -24,7 +27,7 @@ internal fun stageSharedTranscriptImage(
     val temp = File.createTempFile("transcript_", ".part", directory)
     try {
         val size = open().use { source ->
-            temp.outputStream().use { output -> copyWithinContributionCap(source, output, maxBytes, checkActive) }
+            temp.outputStream().use { output -> copyWithinSizeCap(source, output, maxBytes, checkActive) }
         }
         if (size <= 0) throw InvalidSharedTranscriptImage()
         checkActive()
@@ -82,3 +85,31 @@ internal fun identifySharedTranscriptImage(file: File): SharedTranscriptImageTyp
 
 private val PNG_SIGNATURE = byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)
 private val PNG_END = byteArrayOf(0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0xae.toByte(), 0x42, 0x60, 0x82.toByte())
+
+/** ينسخ المصدر إلى المخرج بسقفٍ صارم للحجم، ويرمي [SharedSizeExceeded] إن زاد المصدر عنه. */
+internal fun copyWithinSizeCap(
+    source: InputStream,
+    output: OutputStream,
+    maxBytes: Long,
+    checkActive: () -> Unit,
+): Long {
+    val buffer = ByteArray(64 * 1024)
+    var remaining = maxBytes
+    try {
+        while (true) {
+            checkActive()
+            if (remaining == 0L) {
+                // Probe for overflow with no extra disk write, including an exact-cap EOF.
+                if (source.read() != -1) throw SharedSizeExceeded()
+                return maxBytes
+            }
+            val requestBytes = minOf(remaining, buffer.size.toLong()).toInt()
+            val count = source.read(buffer, 0, requestBytes)
+            if (count == -1) return maxBytes - remaining
+            if (count !in 1..requestBytes) throw IOException("Cannot read shared source")
+            checkActive()
+            output.write(buffer, 0, count)
+            remaining -= count
+        }
+    } finally { buffer.fill(0) }
+}

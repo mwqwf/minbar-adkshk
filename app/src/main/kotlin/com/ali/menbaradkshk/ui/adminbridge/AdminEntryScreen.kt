@@ -95,8 +95,8 @@ internal fun AdminEntryScreen(
     }
 
     fun startCheck() {
-        closeLease()
-        loading = !logoutFailed && pendingToken == null
+        // الجلسة المتحقَّق منها سابقاً تبقى معروضة أثناء إعادة التحقق؛ الدوّار قبل أوّل نجاح فقط.
+        loading = verified == null && !logoutFailed && pendingToken == null
         retryable = false
         generation++
     }
@@ -109,8 +109,8 @@ internal fun AdminEntryScreen(
                     startCheck()
                 }
                 Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> {
+                    // لا يُغلق شيء هنا: المحتوى يبقى ظاهراً، ولا تُمسح الجلسة إلا بتسجيل الخروج.
                     resumed = false
-                    closeLease()
                 }
                 else -> Unit
             }
@@ -125,7 +125,7 @@ internal fun AdminEntryScreen(
     LaunchedEffect(resumed, generation, busy) {
         if (!resumed || busy || logoutFailed || pendingToken != null) return@LaunchedEffect
         val checking = generation
-        loading = true
+        loading = verified == null
         retryable = false
         try {
             val token = unlockedToken ?: withContext(Dispatchers.IO) { vault.read() }
@@ -140,21 +140,30 @@ internal fun AdminEntryScreen(
             }
             if (generation != checking || !resumed) return@LaunchedEffect
             if (grant == null) {
-                blocked = true
-                message = "لا تحمل هذه الجلسة صلاحية إشراف سارية."
+                // 401/403 أثناء إعادة التحقق لا يُسقط من كان داخل اللوحة؛ غيره يرى الحجب.
+                if (verified == null) {
+                    blocked = true
+                    message = "لا تحمل هذه الجلسة صلاحية إشراف سارية."
+                }
             } else {
                 blocked = false
                 message = null
-                verified = grant.openVerifiedSession(token) {
-                    scope.launch {
-                        if (generation == checking && resumed) startCheck()
+                val current = verified
+                // الجلسة المطابقة تبقى كما هي حتى لا يُعاد تركيب المحتوى.
+                if (current == null || !current.matches(grant, token)) {
+                    verified = grant.openVerifiedSession(token) {
+                        scope.launch {
+                            if (generation == checking && resumed) startCheck()
+                        }
                     }
+                    current?.close()
                 }
             }
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (_: Exception) {
-            if (generation == checking && resumed) {
+            // فشل الشبكة العابر لا يُسقط جلسةً سبق التحقق منها ولا يُظهر خطأً فوقها.
+            if (generation == checking && resumed && verified == null) {
                 retryable = true
                 message = "تعذّر التحقق من الجلسة الآن. أعد المحاولة."
             }
@@ -203,7 +212,7 @@ internal fun AdminEntryScreen(
     }
 
     val active = verified
-    val showingLogin = !(resumed && active != null) && allowInteractiveSignIn
+    val showingLogin = active == null && allowInteractiveSignIn
     var confirmLeave by remember { mutableStateOf(false) }
     BackHandler(enabled = showingLogin && !busy) { confirmLeave = true }
     if (confirmLeave && showingLogin) {
@@ -216,7 +225,7 @@ internal fun AdminEntryScreen(
         )
     }
 
-    if (resumed && active != null) {
+    if (active != null) {
         content(active, ::signOut)
         return
     }

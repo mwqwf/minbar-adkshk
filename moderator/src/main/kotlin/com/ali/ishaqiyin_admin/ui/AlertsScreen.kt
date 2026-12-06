@@ -16,13 +16,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DoneAll
-import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.GppMaybe
-import androidx.compose.material.icons.filled.HowToVote
-import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material3.CircularProgressIndicator
@@ -160,7 +155,6 @@ fun AlertsScreen(
             when (key) {
                 NotificationRoute.KEY_TYPE -> alert.type
                 NotificationRoute.KEY_REF,
-                NotificationRoute.KEY_SUBMISSION,
                 NotificationRoute.KEY_LESSON,
                 NotificationRoute.KEY_REVIEW,
                 NotificationRoute.KEY_CANDIDATE,
@@ -348,12 +342,7 @@ fun AlertsScreen(
 }
 
 private fun iconFor(type: String): ImageVector = when (type) {
-    "submission" -> Icons.Filled.HowToVote
-    "transcript" -> Icons.AutoMirrored.Filled.MenuBook
-    "milestone" -> Icons.Filled.EmojiEvents
     "owner_code" -> Icons.Filled.VerifiedUser
-    "digest", "weekly_digest" -> Icons.Filled.Insights
-    "engagement" -> Icons.AutoMirrored.Filled.TrendingUp
     "suspicious_lesson", "suspicious_scan" -> Icons.Filled.GppMaybe
     "featured_expiring" -> Icons.Filled.Star
     // 🔇 تنبيه الفحص الأسبوعيّ لروابط الصوت الميتة — أيقونته صوت مقطوع

@@ -7,7 +7,7 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- تنبيهات المالك والمشرفين على Android 13+ -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- التسجيل الصوتي المباشر داخل اللوحة والرسائل الصوتيّة في الدردشة -->
+    <!-- التسجيل الصوتي المباشر داخل اللوحة -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- مواصلة رفع الدروس بعد مغادرة الشاشة أو إغلاق التطبيق -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -19,7 +19,7 @@
          FOREGROUND_SERVICE_MICROPHONE ولا MODIFY_AUDIO_SETTINGS ولا
          USE_FULL_SCREEN_INTENT — والأخير خاصّةً يطالب Play بإقرارٍ لتطبيقات
          المكالمات والمنبّهات وحدها، فبقاؤه بلا استعمال خطرُ رفضٍ بلا فائدة.
-         (التسجيل الصوتيّ في ردود الدعم يكفيه RECORD_AUDIO أعلاه.) -->
+          -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <!-- ⛔ 📸 لا أذونات صور هنا نهائياً (أُزيلت 2026-08-29 بعد أن أوقف

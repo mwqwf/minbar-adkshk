@@ -392,6 +392,8 @@ internal fun AdminWorkspace(
             },
         )
     }
+}
+
 internal suspend fun loadRows(
     page: Page, role: AdminWorkspaceRole, api: AdminWorkspaceApi, canRenameSections: Boolean = false,
 ): List<WorkspaceRow> {

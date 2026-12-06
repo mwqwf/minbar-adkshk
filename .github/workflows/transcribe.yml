@@ -13,8 +13,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: transcribe-${{ github.ref }}
-  cancel-in-progress: true
+  group: transcribe-${{ github.sha }}
+  cancel-in-progress: false
 jobs:
   plan:
     runs-on: ubuntu-latest

@@ -22,8 +22,11 @@ for item in group:
     raw = subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-i", src, "-f", "f32le", "-ac", "1", "-ar", "16000", "-"],
                          check=True, stdout=subprocess.PIPE).stdout
     audio = np.frombuffer(raw, dtype=np.float32)
+    if item.get("head"):
+        audio = audio[: int(item["head"] * 16000)]  # مطلع الدرس وحده: الشيخ ينشد فيه البيت الأول
     segs, info = model.transcribe(
         audio, language="ar", beam_size=5, vad_filter=True,
+        initial_prompt=item.get("prompt"),  # تلقين النموذج نصّ المتن ليلتقط الأبيات المنشدة بدقّة
         condition_on_previous_text=False, temperature=(0.0, 0.2, 0.4),
         compression_ratio_threshold=2.0, no_repeat_ngram_size=5, repetition_penalty=1.1,
     )

@@ -44,4 +44,6 @@ jobs:
       - name: تثبيت faster-whisper
         run: pip install --quiet faster-whisper==1.2.1 requests
       - name: التفريغ
+        env:
+          WHISPER_MODEL: ${{ vars.WHISPER_MODEL || 'Systran/faster-whisper-large-v3' }}
         run: python3 tools/transcribe/run.py ops/transcribe/jobs.json ${{ matrix.g }}

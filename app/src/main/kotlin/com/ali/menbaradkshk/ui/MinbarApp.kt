@@ -121,15 +121,10 @@ fun MinbarApp(vm: AppViewModel, requestNotifications: () -> Unit) {
     val playback by vm.playback.state.collectAsState()
     val message by vm.message.collectAsState()
     val showSettings by vm.showSettings.collectAsState()
-    val updateStatus by vm.updateStatus.collectAsState()
     val snackbar = remember { SnackbarHostState() }
 
-    // 🔔 تذكير التحديث — **شاشة كاملة** لا شريطاً ولا إشعاراً: أغلب
-    // المستخدمين لا ينظرون إلى الإشعارات ولا إلى شريط صغير، فتبقى نسخ قديمة
-    // تعمل بمزايا ناقصة. وهي مع ذلك متزنة: لا تحجب التطبيق («لاحقاً» متاح
-    // دائماً)، ولا تتكرّر للنسخة الاختياريّة أكثر من مرّة كل ٢٤ ساعة.
-    var updateDeferred by rememberSaveable { mutableStateOf(false) }
-    val pendingUpdate = updateStatus.takeIf { it !is AppConfigRepository.Status.None }
+    // 🏷️ التذكير بالتحديث (كمصحفك): شارةٌ ثابتة في الشريط العلويّ فقط — لا شاشةَ ولا حوارَ ولا إشعارَ ولا حجب.
+    val updateAvailable by vm.updateAvailable.collectAsState()
 
     // 👋 حالة الترحيب تُحسم هنا (قبل شاشة التحديث) لأن للترحيب الأولويّة:
     // كان مشروطاً بـ!blockingUpdate، فوصولُ حالة التحديث متأخّراً (الفحص
@@ -152,15 +147,13 @@ fun MinbarApp(vm: AppViewModel, requestNotifications: () -> Unit) {
     // كان يظهر والمستخدم يكتب. صارت طبقةً **فوق** الهيكل (كما LessonUpdateNudge)
     // فلا يُهدم تحتها شيء. وتتنحّى لشاشة الترحيب الجارية (انظر أعلاه) —
     // فتظهر بعد إنهائها مباشرة، لا فوقها فتمحو أجوبتها.
-    val blockingUpdate = pendingUpdate != null && !updateDeferred && !showOnboarding &&
-        vm.shouldPromptUpdate(pendingUpdate)
 
     // 🔆 أيقونات شريط الحالة أثناء الطبقتين: خلفيّتهما خلفيّة السمة (فاتحة
     // في الوضع الفاتح) لا الشريط العلويّ الداكن — والأيقونات المفروضة فاتحةً
     // دائماً في MainActivity كانت تختفي تماماً (ساعة وبطاريّة بيضاء على
     // أبيض في أوّل شاشة يراها المستخدم الجديد). تُقلب داكنةً ما دامت طبقةٌ
     // ظاهرة على خلفيّة فاتحة، ثم تُعاد كما كانت.
-    val overlayShown = blockingUpdate || showOnboarding
+    val overlayShown = showOnboarding
     // «محراب الفجر»: الشريط العلوي فاتح نهاراً ⇒ أيقونات الحالة داكنة في النهار دائماً.
     val overlayOnLightBackground = !isDarkTheme(vm.store.themeMode())
     val rootView = androidx.compose.ui.platform.LocalView.current
@@ -182,49 +175,13 @@ fun MinbarApp(vm: AppViewModel, requestNotifications: () -> Unit) {
         if (online) vm.setSavedOnly(false)
     }
 
-    // 📣 التذكير عند فتح درس — يعمل فوق الشاشة لا بدلاً منها، ويُقيَّم مرّة
-    // واحدة لكل درس يُفتَح (مفتاح الدرس)، فالتنقّل داخل المشغّل لا يعيده.
-    // ورقم الدرس محفوظ (rememberSaveable) لا مجرّد remember: التدوير يعيد
-    // إنشاء النشاط، فكان التذكير يختفي ثم يعود للدرس نفسه.
-    var nudgeShownFor by rememberSaveable { mutableStateOf<String?>(null) }
-    var nudgeVisible by rememberSaveable { mutableStateOf(false) }
-    val lessonRoute = route as? Route.Lesson
-    LaunchedEffect(lessonRoute?.id, updateStatus) {
-        val lessonId = lessonRoute?.id
-        if (lessonId == null) {
-            nudgeVisible = false
-            return@LaunchedEffect
-        }
-        if (nudgeShownFor == lessonId) return@LaunchedEffect
-        if (!vm.shouldNudgeOnLesson(updateStatus)) return@LaunchedEffect
-        nudgeShownFor = lessonId
-        vm.noteLessonNudgeShown()
-        nudgeVisible = true
-    }
-    if (nudgeVisible) {
-        LessonUpdateNudge(
-            status = updateStatus,
-            onUpdate = {
-                nudgeVisible = false
-                // ⚠️ openStoreFor لا openStore(""): يحترم storeUrl المضبوط من
-                // الخادم (توزيع خارج Play مثلاً) كما تفعل الشاشة الكاملة.
-                vm.openStoreFor(updateStatus)
-            },
-            onLater = { nudgeVisible = false },
-            onMute = {
-                nudgeVisible = false
-                vm.muteLessonNudge(updateStatus)
-            },
-        )
-    }
-
     // 📖 تذكير «مصحفك»: في الرئيسية وحدها، ولا فوق طبقةٍ أخرى. يُقيَّم مرّةً
     // لكل فتحٍ للتطبيق (محفوظ عبر التدوير)، ويُعلَّم «عُرض» فور ظهوره.
     val appContext = androidx.compose.ui.platform.LocalContext.current
     var mushafakChecked by rememberSaveable { mutableStateOf(false) }
     var mushafakVisible by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(route, overlayShown, nudgeVisible) {
-        if (mushafakChecked || route !in setOf(Route.Home, Route.Library) || overlayShown || nudgeVisible) return@LaunchedEffect
+    LaunchedEffect(route, overlayShown) {
+        if (mushafakChecked || route !in setOf(Route.Home, Route.Library) || overlayShown) return@LaunchedEffect
         // مهلةٌ قصيرة: لا يزاحم التذكيرُ أوّلَ نظرةٍ على الرئيسية.
         kotlinx.coroutines.delay(2500)
         mushafakChecked = true
@@ -407,6 +364,8 @@ fun MinbarApp(vm: AppViewModel, requestNotifications: () -> Unit) {
                         }
                     },
                     actions = {
+                        // 🏷️ شارة «نسخة أحدث متاحة»: ثابتة في كل صفحة، تظهر فقط حين تكون النسخة أقدم وتختفي بعد التحديث.
+                        if (updateAvailable) UpdateBadgeIcon(onClick = { vm.openStore("") })
                         when (route) {
                             Route.Home -> {
                                 if (content.syncing) {
@@ -577,33 +536,6 @@ fun MinbarApp(vm: AppViewModel, requestNotifications: () -> Unit) {
     }
     }
 
-    // 🔔 شاشة التحديث فوق كل شيء — لا بديلاً عن الهيكل (انظر التعليق أعلاه).
-    // تبتلع اللمس كي لا يصل إلى ما تحتها، و«رجوع» فيها = «لاحقاً» نفسها: لا
-    // تنقّل خفيّ تحت الطبقة، ولا حبس بلا مخرج.
-    if (blockingUpdate && pendingUpdate != null) {
-        val deferUpdate: () -> Unit = {
-            updateDeferred = true
-            vm.noteUpdatePromptShown(pendingUpdate)
-        }
-        BackHandler(onBack = deferUpdate)
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .pointerInput(Unit) { detectTapGestures { } }
-                // ⚠️ النافذة edge-to-edge: بلا هذه الحشوة كان زرّ «لاحقاً»
-                // السفليّ خلف شريط تنقّل النظام والعنوان تحت شريط الحالة.
-                // الخلفيّة قبل الحشوة فتغطّي الشاشة كاملةً.
-                .windowInsetsPadding(WindowInsets.systemBars),
-        ) {
-            UpdateScreen(
-                status = pendingUpdate,
-                onUpdate = { vm.openStoreFor(pendingUpdate) },
-                onLater = deferUpdate,
-            )
-        }
-    }
-
     // 👋 أوّل تشغيل — طبقةٌ فوق الهيكل لا بديلاً عنه (نفس سبب شاشة التحديث:
     // الخروج المبكر كان يهدم حافظ حالة الشاشات).
     //
@@ -627,200 +559,6 @@ fun MinbarApp(vm: AppViewModel, requestNotifications: () -> Unit) {
                 .windowInsetsPadding(WindowInsets.systemBars),
         ) {
             OnboardingScreen(vm, content, finishOnboarding)
-        }
-    }
-}
-
-/**
- * شاشة «حدِّث التطبيق» بملء الشاشة.
- *
- * **لماذا ملء الشاشة؟** الشريط الصغير والإشعار كلاهما يُتجاهَل عملياً.
- * **ولماذا متزنة؟** الحجب الكامل يحوّل تطبيق استماع إلى رهينة تحديث؛ والدروس
- * المنزَّلة يجب أن تبقى قابلة للاستماع بلا إنترنت ومهما قدُم الإصدار — فزرّ
- * المتابعة موجود دائماً.
- */
-@Composable
-private fun UpdateScreen(
-    status: AppConfigRepository.Status,
-    onUpdate: () -> Unit,
-    onLater: () -> Unit,
-) {
-    val required = status is AppConfigRepository.Status.Required
-    val custom = when (status) {
-        is AppConfigRepository.Status.Required -> status.message
-        is AppConfigRepository.Status.Optional -> status.message
-        else -> ""
-    }
-    Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 28.dp, vertical = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Icon(
-                Icons.Filled.SystemUpdate,
-                contentDescription = null,
-                modifier = Modifier.size(72.dp),
-                tint = MaterialTheme.colorScheme.primary,
-            )
-            Spacer(Modifier.height(22.dp))
-            Text(
-                if (required) "دعم هذا الإصدار يوشك أن يتوقّف" else "تتوفّر نسخة أحدث",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-            Spacer(Modifier.height(12.dp))
-            Text(
-                custom.ifBlank {
-                    if (required) {
-                        "نسختك من منبر ادكصهك قديمة وسيتوقّف دعمها قريباً. " +
-                            "حدِّثها لتبقى المزايا كلّها تعمل كما ينبغي."
-                    } else {
-                        "حدِّث منبر ادكصهك لئلّا تفقد ميزات مهمّة وإصلاحات جديدة."
-                    }
-                },
-                style = MaterialTheme.typography.bodyLarge,
-                textAlign = TextAlign.Center,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(10.dp))
-            Text(
-                "ستحتفظ بتنزيلاتك ومواضع استماعك بعد التحديث.",
-                style = MaterialTheme.typography.bodyMedium,
-                textAlign = TextAlign.Center,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(30.dp))
-            Button(
-                onClick = onUpdate,
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-                shape = RoundedCornerShape(14.dp),
-            ) {
-                Text("تحديث الآن", style = MaterialTheme.typography.titleMedium)
-            }
-            Spacer(Modifier.height(8.dp))
-            TextButton(onClick = onLater, modifier = Modifier.fillMaxWidth()) {
-                Text(if (required) "متابعة الآن" else "لاحقاً")
-            }
-        }
-    }
-}
-
-/**
- * 📣 تذكير التحديث عند فتح درس — الطبقة التي تصل إلى **كل** مستخدم.
- *
- * الطبقات الأخرى تفترض قارئاً يتابع: الإشعار يُهمَل، وشاشة التذكير الكاملة
- * لا تظهر إلا مرّة كل ٢٤ ساعة عند الإقلاع. لكن فتح درس هو الفعل الذي يقوم به
- * كل مستخدم كل يوم، فهو المكان الوحيد المضمون.
- *
- * **البساطة مقصودة إلى أقصى حدّ**: أيقونة كبيرة، سطران قصيران، زرّ أخضر
- * عريض واحد. أغلب المستخدمين لا يقرؤون العربية جيّداً ولا يعرفون التقنية —
- * فكل كلمة زائدة أو خيار إضافي يعني تحديثاً لا يحدث. والزرّ يفتح المتجر
- * مباشرة بلا رابط ولا خطوة وسيطة.
- *
- * ولا يُحجَب شيء: «ليس الآن» يمرّر إلى الدرس فوراً، والحدّ مرّتان في اليوم.
- */
-@Composable
-private fun LessonUpdateNudge(
-    status: AppConfigRepository.Status,
-    onUpdate: () -> Unit,
-    onLater: () -> Unit,
-    onMute: () -> Unit,
-) {
-    val required = status is AppConfigRepository.Status.Required
-    androidx.compose.ui.window.Dialog(onDismissRequest = onLater) {
-        Surface(
-            shape = RoundedCornerShape(22.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp,
-        ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 22.dp, vertical = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Icon(
-                    Icons.Filled.SystemUpdate,
-                    contentDescription = null,
-                    modifier = Modifier.size(58.dp),
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-                Spacer(Modifier.height(14.dp))
-                Text(
-                    "حدِّث التطبيق",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    if (required) {
-                        "نسختك قديمة، وقد يتوقّف دعمها قريباً فلا تعمل كما ينبغي."
-                    } else {
-                        "صدرت نسخة أحدث. نسختك الحاليّة قد يتوقّف دعمها قريباً."
-                    },
-                    style = MaterialTheme.typography.titleMedium,
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                // 📝 موجز ما في النسخة الجديدة — لا «تحسينات عامّة» التي لا
-                // تقول شيئاً. من يعرف ما ينتظره يحدّث، ومن لا يعرف يؤجّل.
-                // وسطران يكفيان: هذا حوارٌ يعترض قارئاً لا صفحةُ إصدار.
-                val summary = when (status) {
-                    is AppConfigRepository.Status.Required -> status.message
-                    is AppConfigRepository.Status.Optional -> status.message
-                    else -> ""
-                }
-                if (summary.isNotBlank()) {
-                    Spacer(Modifier.height(10.dp))
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .5f),
-                        shape = RoundedCornerShape(12.dp),
-                    ) {
-                        Text(
-                            summary,
-                            style = MaterialTheme.typography.bodyMedium,
-                            textAlign = TextAlign.Center,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 4,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        )
-                    }
-                }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "ستحتفظ بتنزيلاتك بعد التحديث.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(22.dp))
-                Button(
-                    onClick = onUpdate,
-                    modifier = Modifier.fillMaxWidth().height(56.dp),
-                    shape = RoundedCornerShape(14.dp),
-                ) {
-                    Text("تحديث الآن", style = MaterialTheme.typography.titleLarge)
-                }
-                Spacer(Modifier.height(4.dp))
-                TextButton(onClick = onLater, modifier = Modifier.fillMaxWidth()) {
-                    Text("ليس الآن")
-                }
-                // مخرج صريح لمن حسم أمره — يسكت هذه النسخة وحدها، ويعود
-                // التذكير حين تصدر نسخة أحدث منها.
-                TextButton(onClick = onMute, modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        "لا تُذكّرني مجدداً",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
         }
     }
 }

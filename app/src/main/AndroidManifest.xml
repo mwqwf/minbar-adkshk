@@ -121,21 +121,16 @@
             android:taskAffinity=""
             android:theme="@android:style/Theme.NoDisplay" />
 
-        <!-- Explicitly labelled moderator share for a single audio file; never a public contribution.
-             معطّل افتراضياً: لا يظهر في قائمة المشاركة لعامة المستمعين، ويُفعَّل بعد التحقق من جلسة المشرف. -->
+        <!-- مسودّة صوت محلية قديمة: لم تعد هدف مشاركة؛ مشاركة الصوت المفردة صارت
+             تذهب إلى `ModeratorShareActivity` فتفتح شاشة إضافة الدرس كتطبيق المشرفين.
+             يبقى المكوّن معطّلاً وغير مصدَّر ليظلّ كود المسودّات قابلاً للاختبار. -->
         <activity
             android:name=".ui.adminbridge.share.ModeratorAudioShareActivity"
             android:enabled="false"
-            android:exported="true"
+            android:exported="false"
             android:excludeFromRecents="true"
             android:noHistory="true"
-            android:label="@string/admin_audio_share_target">
-            <intent-filter>
-                <action android:name="android.intent.action.SEND" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="audio/*" />
-            </intent-filter>
-        </activity>
+            android:label="@string/admin_audio_share_target" />
 
         <activity
             android:name=".MainActivity"

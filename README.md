@@ -19,7 +19,7 @@
 
 - `applicationId`: `com.ali.menbaradkshk` — لم يتغير.
 - `versionCode`: `55` — أعلى من النسخة المثبتة من Google Play (`3`).
-- `versionName`: `2.10.14`.
+- `versionName`: `2.10.13`.
 - `minSdk`: 24، و`targetSdk`/`compileSdk`: 36.
 - مشروع Firebase ومجموعاته ودواله ومسارات Storage لم تتغير.
 - ملف Flutter القديم `FlutterSharedPreferences.xml` يُقرأ ويُنسخ مرة واحدة دون حذفه.

@@ -16,7 +16,7 @@
 |---|---|
 | `.agents/` | 26 |
 | `.github/` | 9 |
-| `app/` | 339 |
+| `app/` | 341 |
 | `core_pack/` | 2 |
 | `docs/` | 7 |
 | `gradle/` | 2 |

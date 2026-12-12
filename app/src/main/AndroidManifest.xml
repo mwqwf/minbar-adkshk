@@ -219,6 +219,11 @@
             tools:node="merge"
             tools:remove="android:foregroundServiceType" />
         <service
+            android:name="com.google.android.play.core.assetpacks.AssetPackExtractionService"
+            android:enabled="@bool/pad_extraction_enabled"
+            tools:node="merge"
+            tools:replace="android:enabled" />
+        <service
             android:name="com.google.android.play.core.assetpacks.ExtractionForegroundService"
             android:enabled="false"
             tools:node="merge"

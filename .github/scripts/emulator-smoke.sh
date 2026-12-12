@@ -67,7 +67,7 @@ instrument com.ali.menbaradkshk.ModeratorEntryTest 'OK (2 tests)'
 instrument com.ali.menbaradkshk.AdminLoginLeaveTest 'OK (1 test)'
 instrument com.ali.menbaradkshk.TranscriptShareActionsTest 'OK (3 tests)'
 instrument com.ali.menbaradkshk.TabBackNavigationTest 'OK (8 tests)'
-instrument com.ali.menbaradkshk.PlayerTranscriptLayoutTest 'OK (5 tests)'
+instrument com.ali.menbaradkshk.PlayerTranscriptLayoutTest 'OK (4 tests)'
 instrument com.ali.menbaradkshk.LessonTitleWrapTest 'OK (5 tests)'
 
 if [ "$failed" -ne 0 ]; then

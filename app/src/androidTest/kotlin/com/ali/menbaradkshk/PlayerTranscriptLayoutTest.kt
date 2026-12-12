@@ -14,10 +14,10 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.ali.menbaradkshk.ui.PlayerReadingScaffold
-import com.ali.menbaradkshk.ui.playerTranscriptMinVisibleHeight
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -67,31 +67,26 @@ class PlayerTranscriptLayoutTest {
     }
 
     @Test
-    fun annotatedTextHasMinimumVisibleHeightOnSmallPhone() {
-        assertTranscriptMinHeight(widthDp = 360, heightDp = 640, fontScale = 1f)
+    fun longTitleAndHeaderNeverHideTheAnnotatedTextOnSmallPhone() {
+        assertTranscriptReachable(fontScale = 1f)
     }
 
     @Test
-    fun annotatedTextHasMinimumVisibleHeightOnNormalPhone() {
-        assertTranscriptMinHeight(widthDp = 360, heightDp = 800, fontScale = 1f)
+    fun annotatedTextStaysReachableWithLargeFontScale() {
+        assertTranscriptReachable(fontScale = 1.3f)
     }
 
-    @Test
-    fun annotatedTextKeepsMinimumVisibleHeightWithLargeFontScale() {
-        assertTranscriptMinHeight(widthDp = 360, heightDp = 640, fontScale = 1.3f)
-    }
-
-    private fun assertTranscriptMinHeight(widthDp: Int, heightDp: Int, fontScale: Float) {
+    private fun assertTranscriptReachable(fontScale: Float) {
         compose.setContent {
             val base = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(base.density, fontScale)) {
                 MaterialTheme {
-                    Box(Modifier.requiredSize(widthDp.dp, heightDp.dp)) {
+                    Box(Modifier.requiredSize(360.dp, 640.dp)) {
                         PlayerReadingScaffold(
                             modifier = Modifier.fillMaxSize(),
                             header = {
-                                Text("عنوان الدرس")
-                                Box(Modifier.size(210.dp, 196.dp))
+                                Text("عنوان طويل جداً ".repeat(12))
+                                Box(Modifier.size(210.dp, 132.dp))
                             },
                             transcript = { Text("النص المشروح") },
                             controls = { Button(onClick = {}) { Text("تشغيل") } },
@@ -100,14 +95,8 @@ class PlayerTranscriptLayoutTest {
                 }
             }
         }
-        compose.onNodeWithText("النص المشروح").assertIsDisplayed()
+        // الرأس والنص في منطقة تمرير واحدة: النص يُبلَغ بالتمرير، والتحكّم ظاهر.
+        compose.onNodeWithText("النص المشروح").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("تشغيل").assertIsDisplayed()
-        val transcript = compose.onNodeWithTag("player_transcript").fetchSemanticsNode()
-        val density = compose.density
-        val required = with(density) { playerTranscriptMinVisibleHeight(heightDp.dp).roundToPx() }
-        assertTrue(
-            "ارتفاع النص الظاهر ${transcript.size.height}px أقل من $required على ${widthDp}×${heightDp} (font=$fontScale)",
-            transcript.size.height + 1 >= required,
-        )
     }
 }

@@ -37,6 +37,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.Close
@@ -112,7 +114,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -311,7 +312,7 @@ fun PlayerScreen(
                     contentColor = archive.text,
                     border = archive.statusStrip?.let { BorderStroke(1.dp, archive.colors.outlineVariant) },
                 ) {
-                    Column(Modifier.padding(horizontal = 14.dp, vertical = 16.dp)) {
+                    Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
                         playback.error?.let { error ->
                             Row(
                                 Modifier
@@ -346,9 +347,7 @@ fun PlayerScreen(
 
                         ArchiveCover(
                             archive, vm.store, current.id, active && playback.playing && !playback.loading,
-                            modifier = Modifier
-                                .weight(1f, fill = false)
-                                .heightIn(min = 0.dp, max = 196.dp),
+                            modifier = Modifier.heightIn(max = 132.dp),
                         )
                         Spacer(Modifier.height(8.dp))
                         Text(
@@ -546,6 +545,22 @@ fun PlayerScreen(
                                 onClick = vm.playback::next,
                             )
                         }
+                        // 🎛️ الأساسيّ (التقدّم + السابق/التشغيل/التالي) ظاهرٌ دائماً؛ وما سواه
+                        // خلف «المزيد» فلا يأكل نصف الشاشة من النصّ المشروح. الحالة تُحفظ
+                        // عبر تدوير الشاشة.
+                        var moreControls by rememberSaveable { mutableStateOf(false) }
+                        TextButton(
+                            onClick = { moreControls = !moreControls },
+                            modifier = Modifier.align(Alignment.CenterHorizontally),
+                        ) {
+                            Text(if (moreControls) "إخفاء الخيارات" else "المزيد: سرعة، نوم، مشاركة")
+                            Icon(
+                                if (moreControls) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowUp,
+                                contentDescription = null,
+                            )
+                        }
+                        if (moreControls) {
+                            Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
                         Spacer(Modifier.height(6.dp))
                         Row(
                             Modifier.fillMaxWidth(),
@@ -608,7 +623,8 @@ fun PlayerScreen(
                                 }
                             }
                         }
-                        Spacer(Modifier.height(8.dp))
+                            }
+                        }
                     }
                 }
             }
@@ -981,27 +997,14 @@ private fun ArchiveTransportButton(
     }
 }
 
-/** أدنى ارتفاع ظاهر لمنطقة النص المشروح فوق أزرار التشغيل، بالكثافة المستقلة. */
-internal const val PLAYER_TRANSCRIPT_MIN_VISIBLE_DP = 200
-
-/**
- * يحجز للنص المشروح مساحة ظاهرة سخية فوق التحكّم، فيصغر الغلاف إن ضاقت الشاشة.
- * لا يتجاوز المتبقّي بعد عناصر التحكّم.
- */
-internal fun playerTranscriptMinVisibleHeight(availableHeight: Dp, controlsHeight: Dp = 0.dp): Dp {
-    val remaining = (availableHeight - controlsHeight).coerceAtLeast(0.dp)
-    val desired = maxOf(PLAYER_TRANSCRIPT_MIN_VISIBLE_DP.dp, availableHeight * 0.38f)
-    val cap = remaining * 0.65f
-    return minOf(desired, cap).coerceAtLeast(minOf(96.dp, remaining))
-}
-
 /** موضع العرض لا يتجاوز المدّة المعلومة، فلا يظهر 0:49 من 0:18. */
 internal fun playbackPositionForDisplay(positionMs: Long, durationMs: Long): Long =
     if (durationMs > 0L) positionMs.coerceIn(0L, durationMs) else positionMs.coerceAtLeast(0L)
 
 /**
- * تخطيط شاشة التشغيل: الغلاف يتقلّص عند الضيق، والنص المشروح في منطقة
- * قابلة للتمرير بارتفاع ظاهر أدنى فوق عناصر التحكّم المثبّتة أسفل الشاشة.
+ * تخطيط شاشة التشغيل: منطقة قراءة واحدة تُمرَّر (الرأس ثم النص المشروح ثم الإضافات)
+ * فيأخذ كلٌّ مساحته بعرض الشاشة كاملاً وبلا شريطٍ ضيّق، وعنوان الدرس يلتفّ كاملاً،
+ * وتحتها عناصر التحكّم مثبّتةً وهي مضغوطة افتراضياً (انظر «المزيد» في PlayerScreen).
  */
 @Composable
 internal fun PlayerReadingScaffold(
@@ -1011,73 +1014,26 @@ internal fun PlayerReadingScaffold(
     extras: @Composable ColumnScope.() -> Unit = {},
     controls: @Composable () -> Unit,
 ) {
-    SubcomposeLayout(modifier) { constraints ->
-        val loose = constraints.copy(minWidth = 0, minHeight = 0)
-        val controlsPlaceable = subcompose("controls") {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .testTag("player_controls"),
-            ) {
-                controls()
-            }
-        }.first().measure(loose.copy(maxHeight = constraints.maxHeight))
-
-        val available = constraints.maxHeight.toDp()
-        val minTranscript = playerTranscriptMinVisibleHeight(
-            availableHeight = available,
-            controlsHeight = controlsPlaceable.height.toDp(),
-        ).roundToPx().coerceAtMost((constraints.maxHeight - controlsPlaceable.height).coerceAtLeast(0))
-
-        val headerMax = (constraints.maxHeight - controlsPlaceable.height - minTranscript).coerceAtLeast(0)
-        val headerPlaceable = subcompose("header") {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = headerMax.toDp())
-                    // الغلاف يتقلّص أولاً؛ فإن بقي المحتوى أطول (عنوان طويل جداً) يُمرَّر الرأس
-                    // ولا يُقصّ — فلا يضيع سطرٌ منه أبداً.
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = 16.dp, end = 16.dp, top = 16.dp),
-            ) {
-                header()
-            }
-        }.first().measure(
-            loose.copy(maxHeight = headerMax),
-        )
-
-        val transcriptHeight = (constraints.maxHeight - controlsPlaceable.height - headerPlaceable.height)
-            .coerceAtLeast(minTranscript)
-        val bodyPlaceable = subcompose("transcript") {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = 16.dp, end = 16.dp)
-                    .testTag("player_transcript"),
-            ) {
+    Column(modifier) {
+        Column(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, top = 12.dp),
+        ) {
+            header()
+            Column(Modifier.fillMaxWidth().testTag("player_transcript")) {
                 transcript()
-                extras()
             }
-        }.first().measure(
-            constraints.copy(
-                minWidth = constraints.maxWidth,
-                maxWidth = constraints.maxWidth,
-                minHeight = transcriptHeight,
-                maxHeight = transcriptHeight,
-            ),
-        )
-
-        val width = constraints.maxWidth
-        val height = if (constraints.hasBoundedHeight) constraints.maxHeight
-        else headerPlaceable.height + bodyPlaceable.height + controlsPlaceable.height
-        layout(width, height) {
-            var y = 0
-            headerPlaceable.placeRelative(0, y)
-            y += headerPlaceable.height
-            bodyPlaceable.placeRelative(0, y)
-            y += bodyPlaceable.height
-            controlsPlaceable.placeRelative(0, height - controlsPlaceable.height)
+            extras()
+        }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .testTag("player_controls"),
+        ) {
+            controls()
         }
     }
 }

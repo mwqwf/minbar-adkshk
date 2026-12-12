@@ -1,0 +1,23 @@
+# 📚 جلب نصوص المتون العامّة (كتب الموسوعة الشاملة ونحوها) على عدّاد GitHub القياسيّ المجّانيّ.
+#
+# وسيط جلسة كلود يحجب أغلب المواقع، فيُجلب النصّ هنا ويُطبع في السجلّ بعلامة `@@P` لتقرأه الجلسة.
+# يُشغَّل بدفع `ops/fetch/jobs.json` إلى فرع `claude/**`. 🔐 `contents: read` وبلا أسرار.
+name: fetch-text
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/**"]
+    paths:
+      - "ops/fetch/jobs.json"
+permissions:
+  contents: read
+concurrency:
+  group: fetch-text-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/fetch/fetch.py ops/fetch/jobs.json

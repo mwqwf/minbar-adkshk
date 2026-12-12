@@ -66,6 +66,15 @@ fun UpdateConfigScreen(onBack: () -> Unit) {
     var minSupported by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
     var target by remember { mutableStateOf(UpdateConfigRepository.Target.PublicApp) }
+    // رقم التطبيق العام المثبّت فعلاً (اللوحة داخله)، لا ثابتٌ يُنسى رفعه.
+    val hostContext = androidx.compose.ui.platform.LocalContext.current
+    val hostVersionCode = remember {
+        runCatching {
+            androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(
+                hostContext.packageManager.getPackageInfo(hostContext.packageName, 0),
+            ).toInt()
+        }.getOrDefault(AppConfig.PUBLIC_APP_VERSION_CODE)
+    }
     // إعلان المجموعة: افتراضيّ لتذكير اللوحة — المشرفون كلّهم فيها، وهو
     // أسرع طريق يبلغهم بالإصدار الجديد بلا انتظار فتحهم للوحة.
 
@@ -168,7 +177,7 @@ fun UpdateConfigScreen(onBack: () -> Unit) {
             val known = when (target) {
                 UpdateConfigRepository.Target.AdminApp ->
                     com.ali.ishaqiyin_admin.BuildConfig.VERSION_CODE
-                UpdateConfigRepository.Target.PublicApp -> AppConfig.PUBLIC_APP_VERSION_CODE
+                UpdateConfigRepository.Target.PublicApp -> hostVersionCode
             }
             if ((latest.toIntOrNull() ?: 0) < known) {
                 Card(

@@ -44,11 +44,6 @@ class LocalStoreMigrationTest {
             set(null, null)
         }
         val context = ApplicationProvider.getApplicationContext<Context>()
-        // عزلٌ صريح: أيّ بقيّة من اختبار سابق في الملفّات الثلاثة تجعل الهجرة تُتخطّى
-        // (علامة الهجرة أو مفتاحٌ موجود) فتعود القائمة فارغة.
-        listOf("minbar_native_preferences", "minbar_content_cache", "FlutterSharedPreferences").forEach {
-            context.getSharedPreferences(it, Context.MODE_PRIVATE).edit().clear().commit()
-        }
         val legacy = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
         val today = LocalDate.now()
         val legacyToday = "${today.year}-${today.monthValue}-${today.dayOfMonth}"

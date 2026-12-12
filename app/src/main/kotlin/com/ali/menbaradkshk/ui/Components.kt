@@ -1089,61 +1089,24 @@ fun OfflineBanner(message: String, onRetry: () -> Unit) {
 }
 
 /**
- * 🔔 شريط «تتوفّر نسخة أحدث» — الطبقة **المستمرّة** من تذكير التحديث.
- *
- * **لماذا شريطٌ لا يزول؟** لأنّ بقيّة الطبقات مؤقّتة كلّها: الإشعار يمرّ
- * ويُمسح، والشاشة الكاملة لا تعود قبل ٢٤ ساعة، وتذكير الدرس مرّتان يومياً
- * ثم يسكت. فمن أغلقها جميعاً بقي على نسخةٍ قديمة أسابيع بلا ما يذكّره —
- * وهذا ما يجعل التحديث لا يصل إلى من يحتاجه أكثر.
- *
- * وهو مع ذلك **غير مزعج**: سطرٌ واحد لا يحجب شيئاً ولا يعترض فعلاً. الإلحاح
- * في البقاء لا في الحجم.
- *
- * ولا يظهر إلا حين تكون هناك نسخة أحدث فعلاً — فهو صامتٌ تماماً في الحالة
- * الطبيعيّة، ولا يراه إلا من عليه أن يراه.
+ * 🏷️ **شارةُ «نسخةٌ أحدث متاحة»** — بديلٌ نهائيٌّ عن كلّ طلبِ تحديث (كتطبيق «مصحفك»).
+ * لا شاشةَ ولا حوارَ ولا بطاقةَ ولا إشعارَ ولا «لاحقاً»؛ علامةٌ صغيرة ثابتة في الشريط العلويّ
+ * تظهر فقط حين تكون النسخةُ المثبّتة أقدمَ من المعلَنة، وتختفي من تلقاء نفسها بعد التحديث.
+ * نقرُها اختياريّ ويفتح صفحة التطبيق في المتجر. (لا In-App Update ولا مكتبة جديدة — سياسة Play سليمة.)
  */
 @Composable
-fun UpdateBanner(vm: AppViewModel) {
-    val status by vm.updateStatus.collectAsState()
-    val latest = when (val s = status) {
-        is com.ali.menbaradkshk.data.AppConfigRepository.Status.Required -> s
-        is com.ali.menbaradkshk.data.AppConfigRepository.Status.Optional -> s
-        else -> null
-    } ?: return
-
-    val required = latest is com.ali.menbaradkshk.data.AppConfigRepository.Status.Required
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(
-                if (required) OrangeBrand.copy(alpha = .16f) else Teal.copy(alpha = .13f),
+fun UpdateBadgeIcon(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    IconButton(onClick = onClick, modifier = modifier.testTag("update_badge")) {
+        Box(
+            Modifier.size(28.dp).background(OrangeBrand, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Filled.SystemUpdate,
+                contentDescription = "تتوفّر نسخة أحدث — افتح صفحة التطبيق",
+                tint = Color.White,
+                modifier = Modifier.size(18.dp),
             )
-            // ⚠️ openStoreFor لا openStore(""): كان الشريط يتجاهل storeUrl
-            // المضبوط من الخادم فيفتح صفحة Play الافتراضيّة ولو كانت النسخة
-            // موزَّعة من رابط مخصّص في app_config.
-            .clickable { vm.openStoreFor(latest) }
-            .padding(start = 12.dp, top = 9.dp, bottom = 9.dp, end = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            Icons.Filled.SystemUpdate,
-            contentDescription = null,
-            tint = if (required) OrangeBrand else Teal,
-            modifier = Modifier.size(20.dp),
-        )
-        Spacer(Modifier.width(10.dp))
-        Text(
-            if (required) "نسختك قديمة — حدِّث الآن" else "تتوفّر نسخة أحدث من التطبيق",
-            Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        androidx.compose.material3.TextButton(onClick = { vm.openStoreFor(latest) }) {
-            Text("تحديث")
         }
     }
 }

@@ -334,11 +334,12 @@ class AppViewModel(
     ///
     /// ⚠️ هذه الإعلانات **قبل `init`** عمداً: خصائص الصنف تُهيَّأ بترتيب
     /// ظهورها، فاستدعاء `checkForUpdate()` من `init` وهي معلَنة بعده كان
-    /// يقرأ `_updateStatus` وهي `null` فينهار التطبيق عند الإقلاع.
+    /// يقرأ `_updateAvailable` وهي `null` فينهار التطبيق عند الإقلاع.
     private val appConfig = AppConfigRepository.get(application)
-    private val _updateStatus =
-        MutableStateFlow<AppConfigRepository.Status>(AppConfigRepository.Status.None)
-    val updateStatus: StateFlow<AppConfigRepository.Status> = _updateStatus.asStateFlow()
+    private val _updateAvailable = MutableStateFlow(false)
+
+    /// 🏷️ هل تُرسم شارةُ «نسخة أحدث متاحة»؟ حالةٌ لا حدث: لا كتمَ ولا زمنَ ولا عدّاد.
+    val updateAvailable: StateFlow<Boolean> = _updateAvailable.asStateFlow()
 
     init {
         refresh(false)
@@ -351,56 +352,11 @@ class AppViewModel(
 
     fun checkForUpdate() {
         viewModelScope.launch {
-            val status = runCatching { appConfig.status() }
-                .getOrDefault(AppConfigRepository.Status.None)
-            // قرار العرض كلّه في `shouldPrompt` (الصرف + خانق ٢٤ ساعة)،
-            // فنكتفي هنا بنشر الحالة كما هي.
-            _updateStatus.value = status
+            _updateAvailable.value = runCatching { appConfig.status() }.getOrDefault(false)
             // 📣 وبعد معرفة ما يعرفه الخادم: إن كنّا أحدث منه، أعلنّا عن
             // أنفسنا. **بعد** الفحص لا قبله، كي نقارن برقمٍ حديث لا قديم.
             runCatching { appConfig.announceOwnVersionIfNewer() }
         }
-    }
-
-    /// هل تُعرض شاشة التذكير الآن؟ (خانق ٢٤ ساعة للاختياريّة، وكل تشغيل
-    /// حين يهبط الإصدار دون الحدّ المدعوم.)
-    fun shouldPromptUpdate(status: AppConfigRepository.Status): Boolean =
-        appConfig.shouldPrompt(status)
-
-    /// «لاحقاً»: يُسجَّل العرض كي لا يتكرّر قبل ٢٤ ساعة، ويُصرَف نهائياً
-    /// للنسخة الاختياريّة بعينها فلا يعود إلا حين تصدر نسخة أحدث منها.
-    fun noteUpdatePromptShown(status: AppConfigRepository.Status) {
-        appConfig.markPrompted()
-        if (status is AppConfigRepository.Status.Optional) appConfig.dismiss(status.latest)
-        _updateStatus.value = AppConfigRepository.Status.None
-    }
-
-    // ---- 📣 تذكير التحديث عند فتح درس ----
-
-    /// هل يُعترَض فتح الدرس الآن بتذكير التحديث؟ (مرّتان يومياً كحدّ أقصى.)
-    fun shouldNudgeOnLesson(status: AppConfigRepository.Status): Boolean =
-        appConfig.shouldNudgeOnLesson(status)
-
-    fun noteLessonNudgeShown() = appConfig.markLessonNudged()
-
-    /// «لا تُذكّرني مجدداً» — يسكت التذكير لهذه النسخة، ويعود عند نسخة أحدث.
-    fun muteLessonNudge(status: AppConfigRepository.Status) {
-        val latest = when (status) {
-            is AppConfigRepository.Status.Required -> status.latest
-            is AppConfigRepository.Status.Optional -> status.latest
-            else -> return
-        }
-        appConfig.muteLessonNudge(latest)
-    }
-
-    fun openStoreFor(status: AppConfigRepository.Status) {
-        val url = when (status) {
-            is AppConfigRepository.Status.Required -> status.storeUrl
-            is AppConfigRepository.Status.Optional -> status.storeUrl
-            else -> ""
-        }
-        appConfig.markPrompted()
-        openStore(url)
     }
 
     /// يفتح صفحة التطبيق في المتجر (تطبيق Play إن وُجد، وإلا المتصفّح).

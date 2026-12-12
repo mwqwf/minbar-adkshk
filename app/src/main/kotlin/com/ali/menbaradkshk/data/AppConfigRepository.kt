@@ -4,21 +4,15 @@ import android.content.Context
 import com.ali.menbaradkshk.BuildConfig
 
 /**
- * 🔔 تذكير التحديث.
+ * 🏷️ التذكير بالتحديث — **الآلية نفسها التي يستعملها تطبيق «مصحفك»**.
  *
- * وثيقة واحدة (`app_config/android`) يضبطها المالك من اللوحة، ويقارنها
- * التطبيق برقم إصداره:
- *  - أقدم من `latestVersionCode` ⇒ تذكير لطيف يمكن صرفه.
- *  - أقدم من `minSupportedVersionCode` ⇒ تذكير أقوى يتكرّر كل تشغيل.
+ * وثيقة واحدة (`/v1/config/android`) يضبطها المالك، ويقارنها التطبيق برقم نسخته الحيّ:
+ * أقدم من `latestVersionCode` أو من `minSupportedVersionCode` ⇒ تُرسم **شارةٌ ثابتة** في الشريط العلويّ
+ * ([com.ali.menbaradkshk.ui.UpdateBadgeIcon]) وتختفي من تلقاء نفسها بعد التحديث.
  *
- * **لماذا وثيقة على الخادم لا مكتبة تحديث من Play؟** الوزن والتحكّم:
- * لا تبعيّة جديدة في الحزمة، والنصّ عربيّ نكتبه نحن، وتعمل الآلية أيّاً كان
- * مصدر التثبيت. والكلفة الشبكيّة صفر عمليّاً: قراءة وثيقة واحدة صغيرة **مرّة
- * كل ست ساعات على الأكثر**، تُقرأ من الكاش أوّلاً وتُحفَظ محليّاً فتعمل
- * المقارنة بلا اتصال أصلاً.
- *
- * ولا تحجب الآلية التطبيق أبداً: الدروس المنزَّلة يجب أن تبقى قابلة للاستماع
- * بلا إنترنت ومهما قدُم الإصدار — التذكير دعوة لا بوّابة.
+ * ⛔ لا شاشةَ ولا حوارَ ولا بطاقةَ ولا إشعارَ ولا «لاحقاً» ولا حجب، ولا مكتبةَ In-App Update
+ * (قرارٌ مقصود: صفر تبعيّة، وتعمل أيّاً كان مصدر التثبيت، والدروس المنزَّلة تبقى مسموعةً بلا إنترنت).
+ * والكلفة الشبكيّة صفر عملياً: قراءةٌ مرّة كل ست ساعات على الأكثر، محفوظةٌ محلياً.
  */
 class AppConfigRepository private constructor(context: Context) {
 
@@ -29,123 +23,19 @@ class AppConfigRepository private constructor(context: Context) {
     /// وكان يجعل المستودع غير قابل للاختبار أصلاً بلا Firebase مهيّأ.
     private val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    /** ما يُعرض للمستخدم — أو `None` حين لا شيء يُذكَر به. */
-    sealed interface Status {
-        data object None : Status
-
-        /** نسخة أحدث متاحة — تذكير يمكن صرفه. */
-        data class Optional(val latest: Int, val message: String, val storeUrl: String) : Status
-
-        /** الإصدار دون الحدّ المدعوم — تذكير يتكرّر كل تشغيل. */
-        data class Required(val latest: Int, val message: String, val storeUrl: String) : Status
-    }
-
     /**
-     * يقرأ الإعداد (بحدّ أدنى ست ساعات بين قراءتين) ثم يقارن.
-     * أي فشل ⇒ آخر قيم محفوظة، وإلا `None` — التذكير لا يُزعج بلا يقين.
+     * 🏷️ هل تُعرض الشارة؟ يقرأ الإعداد (بحدّ أدنى ست ساعات بين قراءتين) ثم يقارن
+     * برقم النسخة المثبّتة **الحيّ**: فتختفي من تلقاء نفسها بعد التحديث.
+     * أي فشل ⇒ آخر قيم محفوظة — لا شارة بلا يقين.
      */
-    suspend fun status(): Status {
+    suspend fun status(): Boolean {
         refreshIfStale()
         registerDeviceIfDue()
-        val latest = prefs.getInt(KEY_LATEST, 0)
-        val minSupported = prefs.getInt(KEY_MIN, 0)
-        val message = prefs.getString(KEY_MESSAGE, "").orEmpty()
-        val storeUrl = prefs.getString(KEY_STORE, "").orEmpty().ifBlank { PLAY_URL }
-        val current = BuildConfig.VERSION_CODE
-        return when {
-            current < minSupported -> Status.Required(latest, message, storeUrl)
-            current < latest -> Status.Optional(latest, message, storeUrl)
-            else -> Status.None
-        }
-    }
-
-    /**
-     * هل نعرض شاشة التذكير الآن؟
-     *
-     * التوازن المقصود: التذكير يغطّي الشاشة كي **يُرى فعلاً** (أغلب الناس لا
-     * ينظرون إلى الإشعارات)، لكنّه لا يتكرّر أكثر من مرّة كل ٢٤ ساعة للنسخة
-     * الاختياريّة، ولا يعود بعد صرفه لتلك النسخة بعينها. أمّا حين يهبط
-     * الإصدار دون الحدّ المدعوم فيظهر كل تشغيل — لأنّ الرسالة عندئذ ليست
-     * «تتوفّر نسخة أحدث» بل «دعم نسختك يوشك أن يتوقّف».
-     */
-    fun shouldPrompt(status: Status): Boolean = when (status) {
-        is Status.None -> false
-        is Status.Required -> true
-        is Status.Optional -> {
-            val dismissed = prefs.getInt(KEY_DISMISSED, 0) >= status.latest
-            val since = System.currentTimeMillis() - prefs.getLong(KEY_PROMPTED, 0L)
-            !dismissed && since >= PROMPT_INTERVAL_MS
-        }
-    }
-
-    fun markPrompted() {
-        prefs.edit().putLong(KEY_PROMPTED, System.currentTimeMillis()).apply()
-    }
-
-    fun dismiss(latest: Int) {
-        prefs.edit().putInt(KEY_DISMISSED, latest).apply()
-    }
-
-    /// هل يُرسَل إشعار التحديث اليوميّ؟ مرّة كل ٢٤ ساعة على الأكثر، ويسكت
-    /// تماماً لنسخة صرف المستخدم شاشتَها (صرفُها إجابة صريحة: «ليس الآن»).
-    fun shouldNotify(latest: Int): Boolean {
-        if (prefs.getInt(KEY_DISMISSED, 0) >= latest) return false
-        // إصدار أحدث ممّا أُشعِر به آخر مرّة ⇒ أشعِر فوراً بلا انتظار الخانق.
-        if (prefs.getInt(KEY_NOTIFIED_FOR, 0) < latest) return true
-        val since = System.currentTimeMillis() - prefs.getLong(KEY_NOTIFIED, 0L)
-        return since >= PROMPT_INTERVAL_MS
-    }
-
-    fun markNotified(latest: Int) {
-        prefs.edit()
-            .putLong(KEY_NOTIFIED, System.currentTimeMillis())
-            .putInt(KEY_NOTIFIED_FOR, latest)
-            .apply()
-    }
-
-    // ---- 📣 التذكير عند فتح درس ----
-    //
-    // الطبقة الثالثة، وهي الأهم عملياً: أغلب مستخدمي التطبيق لا يقرؤون
-    // الإشعارات، وكثير منهم لا يقرأ العربية جيّداً ولا يعرف من التقنية شيئاً.
-    // فالمكان الوحيد المضمون أن يمرّ به كلّ مستخدم هو **فتح درس**. نعترض
-    // هناك برسالة قصيرة جدّاً بزرّ واحد كبير، لا أكثر من **مرّتين في اليوم**،
-    // ومع مخرج صريح لمن أراد السكوت.
-
-    /** هل نعترض فتح الدرس الآن بتذكير التحديث؟ */
-    fun shouldNudgeOnLesson(status: Status): Boolean {
-        val latest = when (status) {
-            is Status.Required -> status.latest
-            is Status.Optional -> status.latest
-            is Status.None -> return false
-        }
-        // «لا تُذكّرني مجدداً» يسكت هذه النسخة بعينها. صدور نسخة أحدث منها
-        // يُعيد التذكير — وإلا لصار خيار الصمت قراراً أبديّاً يُجمّد المستخدم
-        // على نسخة ميتة إلى الأبد.
-        if (prefs.getInt(KEY_LESSON_MUTED, 0) >= latest) return false
-        val now = System.currentTimeMillis()
-        val day = now / DAY_MS
-        val storedDay = prefs.getLong(KEY_LESSON_DAY, -1L)
-        val shownToday = if (storedDay == day) prefs.getInt(KEY_LESSON_COUNT, 0) else 0
-        if (shownToday >= MAX_LESSON_NUDGES_PER_DAY) return false
-        // فجوة بين التذكيرين في اليوم نفسه: مرّتان متلاصقتان تُقرآن إزعاجاً.
-        return now - prefs.getLong(KEY_LESSON_AT, 0L) >= LESSON_NUDGE_GAP_MS
-    }
-
-    fun markLessonNudged() {
-        val now = System.currentTimeMillis()
-        val day = now / DAY_MS
-        val storedDay = prefs.getLong(KEY_LESSON_DAY, -1L)
-        val shownToday = if (storedDay == day) prefs.getInt(KEY_LESSON_COUNT, 0) else 0
-        prefs.edit()
-            .putLong(KEY_LESSON_DAY, day)
-            .putInt(KEY_LESSON_COUNT, shownToday + 1)
-            .putLong(KEY_LESSON_AT, now)
-            .apply()
-    }
-
-    /** «لا تُذكّرني مجدداً» — صمتٌ لهذه النسخة، يزول حين تصدر نسخة أحدث. */
-    fun muteLessonNudge(latest: Int) {
-        prefs.edit().putInt(KEY_LESSON_MUTED, latest).apply()
+        return badgeNeeded(
+            BuildConfig.VERSION_CODE.toLong(),
+            prefs.getInt(KEY_LATEST, 0),
+            prefs.getInt(KEY_MIN, 0),
+        )
     }
 
     /**
@@ -216,14 +106,6 @@ class AppConfigRepository private constructor(context: Context) {
             pm.getInstallerPackageName(app.packageName)
         }
     }.getOrNull().orEmpty()
-
-    /// فحص فوريّ يتجاوز خانق الست ساعات — للفحص الدوريّ اليوميّ وللعودة
-    /// إلى التطبيق بعد غياب: التذكير الذي يتأخّر ست ساعات عن الإصدار
-    /// الجديد يفوّت أوّل يوم كامل من عمره.
-    suspend fun statusForcingRefresh(): Status {
-        prefs.edit().putLong(KEY_CHECKED, 0L).apply()
-        return status()
-    }
 
     private suspend fun refreshIfStale() {
         val now = System.currentTimeMillis()
@@ -299,6 +181,13 @@ class AppConfigRepository private constructor(context: Context) {
         /** معرّف حزمة نسخة المتجر — ثابت لا يتبع لاحقة `.dev` في التطوير. */
         const val STORE_PACKAGE = "com.ali.menbaradkshk"
 
+        /**
+         * 🏷️ نقيّة: هل تُعرض شارةُ «نسخة أحدث متاحة»؟ حين تكون النسخة المثبّتة أقدمَ من الأحدث المعلَن
+         * أو من الحدّ الأدنى المدعوم. الصفر = لا إعلان بعد ⇒ لا شارة.
+         */
+        fun badgeNeeded(versionCode: Long, latest: Int, minSupported: Int = 0): Boolean =
+            (latest > 0 && versionCode < latest) || (minSupported > 0 && versionCode < minSupported)
+
         const val PLAY_URL =
             "https://play.google.com/store/apps/details?id=$STORE_PACKAGE"
 
@@ -312,22 +201,8 @@ class AppConfigRepository private constructor(context: Context) {
         private const val KEY_MESSAGE = "message"
         private const val KEY_STORE = "store_url"
         private const val KEY_CHECKED = "checked_at_ms"
-        private const val KEY_DISMISSED = "dismissed_for"
-        private const val KEY_PROMPTED = "prompted_at_ms"
-        private const val KEY_NOTIFIED = "notified_at_ms"
-        private const val KEY_NOTIFIED_FOR = "notified_for"
-        private const val KEY_LESSON_DAY = "lesson_nudge_day"
-        private const val KEY_LESSON_COUNT = "lesson_nudge_count"
-        private const val KEY_LESSON_AT = "lesson_nudge_at_ms"
-        private const val KEY_LESSON_MUTED = "lesson_nudge_muted_for"
 
-        /// مرّتان في اليوم كحدّ أقصى — طلب صريح، والتوازن مقصود: كافٍ ليُرى،
-        /// قليل بما لا يُنفّر من التطبيق نفسه.
-        private const val MAX_LESSON_NUDGES_PER_DAY = 2
-        private const val LESSON_NUDGE_GAP_MS = 4 * 60 * 60 * 1000L
         private const val DAY_MS = 24 * 60 * 60 * 1000L
-        /// لا تتكرّر شاشة التذكير الاختياريّة قبل يوم كامل.
-        private const val PROMPT_INTERVAL_MS = 24 * 60 * 60 * 1000L
         private const val CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000L
 
         /// مهلة إعادة المحاولة بعد فشل شبكة في جلب وثيقة التحديث.

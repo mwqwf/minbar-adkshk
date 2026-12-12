@@ -361,43 +361,6 @@ class DownloadQueueGuardianWorker(
     }
 }
 
-/// 🔔 فحص التحديث اليوميّ — الطبقة التي كانت ناقصة.
-///
-/// شاشة التذكير لا تُرى إلا عند **فتح** التطبيق، ومن يفتحه نادراً يبقى على
-/// نسخة قديمة أسابيع بلا أن يعلم. هذا العامل يقرأ وثيقة الإعداد مرّة كل
-/// يوم ويُشعر صاحب النسخة الأقدم — الإشعار قابل للصرف كأيّ إشعار، ولا
-/// يتكرّر لنسخة صُرفت شاشتُها.
-class UpdateCheckWorker(
-    context: Context,
-    params: WorkerParameters,
-) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): Result {
-        val config = com.ali.menbaradkshk.data.AppConfigRepository.get(applicationContext)
-        val status = runCatching { config.statusForcingRefresh() }.getOrNull() ?: return Result.success()
-        val (latest, message) = when (status) {
-            is com.ali.menbaradkshk.data.AppConfigRepository.Status.Required ->
-                status.latest to status.message
-            is com.ali.menbaradkshk.data.AppConfigRepository.Status.Optional ->
-                status.latest to status.message
-            else -> return Result.success()
-        }
-        // خانق يوميّ خاصّ بالإشعار: لا يُزعج أكثر من مرّة في اليوم لنسخة
-        // واحدة، ولا يُرسَل إن كان المستخدم قد صرف شاشة هذه النسخة أصلاً.
-        if (!config.shouldNotify(latest)) return Result.success()
-        config.markNotified(latest)
-        NotificationPoster.show(
-            applicationContext,
-            id = NotificationPoster.UPDATE_NOTIFICATION_ID,
-            title = "تتوفّر نسخة أحدث من منبر ادكصهك",
-            body = message.ifBlank { "حدِّث التطبيق لتصلك المزايا والإصلاحات الجديدة." },
-            destination = com.ali.menbaradkshk.data.AppConfigRepository.PLAY_URL,
-            channel = NotificationChannels.CONTENT,
-            toStore = true,
-        )
-        return Result.success()
-    }
-}
-
 /**
  * 💓 النبض التكيّفي — بديل FCM بعد الاستقلال التام عن Firebase (2.7.0).
  *
@@ -470,10 +433,8 @@ class PulseWorker(
             }
             val update = NotificationPoster.isUpdate(data)
             if (update) {
-                // إشعار «إصدار جديد» يحمل رقمه في معرّفه (`update-<code>`):
-                // من يحمل نسخةً أحدث أو مساوية لا يُنبَّه.
-                val code = item.optString("id").substringAfter("update-", "").toIntOrNull()
-                if (code != null && code <= com.ali.menbaradkshk.BuildConfig.VERSION_CODE) return
+                // 🏷️ لا إشعار تحديث إطلاقاً (كمصحفك): التذكير شارةٌ ثابتة في الشريط العلويّ وحدها.
+                return
             } else {
                 val topic = item.optString("topic")
                 if (topic.startsWith("sec_") && topic.removePrefix("sec_") !in followed) return
@@ -487,18 +448,7 @@ class PulseWorker(
             val title = item.optString("title")
                 .ifBlank { applicationContext.getString(com.ali.menbaradkshk.R.string.app_name) }
             val body = item.optString("body")
-            if (update) {
-                NotificationPoster.show(
-                    applicationContext,
-                    id = NotificationPoster.UPDATE_NOTIFICATION_ID,
-                    title = title,
-                    body = body,
-                    destination = com.ali.menbaradkshk.data.AppConfigRepository.PLAY_URL,
-                    channel = NotificationChannels.CONTENT,
-                    toStore = true,
-                    highPriority = true,
-                )
-            } else {
+            run {
                 val destination = NotificationPoster.destinationFor(data)
                     ?: "minbar://notifications"
                 NotificationPoster.show(
@@ -594,7 +544,7 @@ object BackgroundScheduler {
         scheduleAutoDownload(context)
         scheduleSmartDownload(context)
         scheduleQueueGuardian(context)
-        scheduleUpdateCheck(context)
+        retireUpdateCheck(context)
         scheduleAdhkar(context)
         schedulePulseGuardian(context)
     }
@@ -674,22 +624,15 @@ object BackgroundScheduler {
         return manager.enqueueUniquePeriodicWork(work, ExistingPeriodicWorkPolicy.UPDATE, request)
     }
 
-    /// غير مشروط بإعدادات الإشعارات الاختيارية: تذكير التحديث ليس محتوى
-    /// ترويجياً بل شرط بقاء التطبيق سليماً. (وإذن الإشعارات نفسه يبقى
-    /// حاكماً: بلا إذن لا يُعرض شيء.)
-    fun scheduleUpdateCheck(context: Context) {
-        val request = PeriodicWorkRequestBuilder<UpdateCheckWorker>(24, TimeUnit.HOURS)
-            .setConstraints(
-                Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build(),
-            )
-            .build()
-        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-            UPDATE_CHECK_WORK,
-            ExistingPeriodicWorkPolicy.UPDATE,
-            request,
-        )
+    /// 🏷️ تقاعد فحص التحديث الدوريّ والإشعار: يُلغى العملُ المجدول في النسخ السابقة
+    /// ويُمسح إشعارُه الباقي. التذكيرُ الآن شارةٌ ثابتة في الشريط العلويّ (UpdateBadge).
+    fun retireUpdateCheck(context: Context) {
+        WorkManager.getInstance(context).cancelUniqueWork(UPDATE_CHECK_WORK)
+        runCatching {
+            androidx.core.app.NotificationManagerCompat.from(context)
+                .cancel(NotificationPoster.UPDATE_NOTIFICATION_ID)
+        }
     }
-
 
     /// 💓 حارس النبض: كل 12 ساعة بقيد اتصال — نبضةٌ تعيد إطلاق السلسلة
     /// التكيّفية إن قطعها النظام (انظر [PulseWorker] و[PulseLadder]).

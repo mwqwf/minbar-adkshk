@@ -61,7 +61,11 @@ class LocalStoreMigrationTest {
 
         val store = LocalStore.get(context)
 
-        assertEquals(listOf("lesson-a", "lesson-b"), store.favoriteIds())
+        val nativePrefs = context.getSharedPreferences("minbar_native_preferences", Context.MODE_PRIVATE)
+        assertEquals(
+            "DIAG legacy=${legacy.all.keys} native=${nativePrefs.all.entries.joinToString { it.key + "=" + it.value.toString().take(40) }} summary=${store.migrationSummary()}",
+            listOf("lesson-a", "lesson-b"), store.favoriteIds(),
+        )
         assertEquals(180L, store.todaySeconds())
         assertTrue(store.migrationSummary().completed)
         assertTrue(legacy.contains("flutter.${LocalStore.KEY_FAVORITES}"))

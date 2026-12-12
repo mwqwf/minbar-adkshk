@@ -59,7 +59,10 @@ class LocalStoreMigrationTest {
             )
             .commit()
 
-        val store = LocalStore.get(context)
+        // نسخة مستقلّة بالباني مباشرةً لا عبر الفرد العامّ: خيوط تسخين متأخّرة من
+        // اختبارات أخرى قد تُنشئ الفرد بين تصفيره وهنا فيقرأ ملفّاً فارغاً (تقطّع في CI).
+        val store = LocalStore::class.java.getDeclaredConstructor(Context::class.java)
+            .apply { isAccessible = true }.newInstance(context)
 
         assertEquals(listOf("lesson-a", "lesson-b"), store.favoriteIds())
         assertEquals(180L, store.todaySeconds())

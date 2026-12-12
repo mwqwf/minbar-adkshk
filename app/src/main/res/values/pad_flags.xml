@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- خدمات استخراج حزم Play: تعمل على أندرويد ≤13 فقط (انظر values-v34). -->
+    <bool name="pad_extraction_enabled">true</bool>
+</resources>

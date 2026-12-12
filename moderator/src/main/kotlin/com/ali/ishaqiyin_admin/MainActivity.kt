@@ -78,7 +78,7 @@ open class MainActivity : ComponentActivity() {
             if (request.action == Intent.ACTION_SEND && request.type == "text/plain") {
                 val text = runCatching { request.getStringExtra(Intent.EXTRA_TEXT) }.getOrNull()
                 if (text != null && text.isNotBlank() && text.length <= 100_000) {
-                    com.ali.ishaqiyin_admin.ui.TranscriptIntake.set(text, emptyList())
+                    com.ali.ishaqiyin_admin.ui.TranscriptIntake.set(text.trim(), emptyList())
                 }
             } else {
                 val files = runCatching { sharedAudioFromIo(request) }.getOrDefault(emptyList())

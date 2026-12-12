@@ -179,9 +179,10 @@ fun AdminApp(isOwner: Boolean) {
     val snackbar = remember { SnackbarHostState() }
     CompositionLocalProvider(LocalSnack provides { message -> scope.launch { snackbar.showSnackbar(message) }; Unit }) {
         Box(Modifier.fillMaxSize()) {
-            AdminUpdateGate(isOwner) {
-                AdminNavHost(isOwner)
-            }
+            // ⛔ لا بوّابة تحديثٍ هنا: اللوحة صارت داخل التطبيق العام، وتذكير تحديثه
+            // يتولاه نظامه. البوّابة القديمة كانت تقارن رقم وحدة اللوحة (2030) بوثيقة
+            // تطبيق الإدارة المنفصل وتوجّه إلى صفحة متجره، فتضلّل المشرف.
+            AdminNavHost(isOwner)
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
         }
     }

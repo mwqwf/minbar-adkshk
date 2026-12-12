@@ -3,11 +3,13 @@ package com.ali.menbaradkshk
 import android.content.Context
 import com.ali.menbaradkshk.BuildConfig
 import android.graphics.Color
-import androidx.test.platform.app.InstrumentationRegistry
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -47,18 +49,23 @@ class ModeratorEntryTest {
         return samples[samples.size / 2]
     }
 
-    /** Sample the rendered app window rather than its declared color resources. */
+    /**
+     * يقيس سطوع ما رسمه Compose نفسه (`captureToImage` داخل العملية) لا لقطة
+     * النافذة من `uiAutomation`: تلك قد تلتقط طبقةً أخرى (حوار نظام أو شاشة
+     * انتقال) على المحاكي البطيء فتُخطئ القياس وإن كان النسق صحيحاً. القياس
+     * نفسه لم يُضعَّف: الوسيط بين نقاط الشبكة نفسها والعتبات نفسها.
+     */
     private fun medianScreenLightness(): Int {
-        val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot() ?: return -1
-        try {
-            val levels = ArrayList<Int>(19 * 19)
-            for (row in 1..19) for (column in 1..19) {
-                val pixel = bitmap.getPixel(bitmap.width * column / 20, bitmap.height * row / 20)
-                levels.add((299 * Color.red(pixel) + 587 * Color.green(pixel) + 114 * Color.blue(pixel)) / 1000)
-            }
-            levels.sort()
-            return levels[levels.size / 2]
-        } finally { bitmap.recycle() }
+        val bitmap = runCatching {
+            compose.onRoot().captureToImage().asAndroidBitmap()
+        }.getOrNull() ?: return -1
+        val levels = ArrayList<Int>(19 * 19)
+        for (row in 1..19) for (column in 1..19) {
+            val pixel = bitmap.getPixel(bitmap.width * column / 20, bitmap.height * row / 20)
+            levels.add((299 * Color.red(pixel) + 587 * Color.green(pixel) + 114 * Color.blue(pixel)) / 1000)
+        }
+        levels.sort()
+        return levels[levels.size / 2]
     }
 
     @Test fun libraryAndModeratorEntryFromPublicNavigation() {

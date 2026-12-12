@@ -134,7 +134,14 @@ fun Context.sharedAudioFrom(intent: Intent?): List<PickedFile> {
             packageManager.resolveContentProvider(authority, 0)?.packageName != packageName &&
             checkUriPermission(uri, android.os.Process.myPid(), android.os.Process.myUid(),
                 Intent.FLAG_GRANT_READ_URI_PERMISSION) == android.content.pm.PackageManager.PERMISSION_GRANTED &&
-            contentResolver.getType(uri)?.let { it.startsWith("audio/") || it.startsWith("image/") } == true
+            // بعض التطبيقات (مدراء الملفات، واتساب) ترجع نوعاً عاماً أو لا شيء؛
+            // فيُعتمد نوع النيّة نفسها (وفلاتر المشاركة لا تقبل إلا الصوت والصور).
+            (contentResolver.getType(uri) ?: "application/octet-stream").let { t ->
+                val declared = intent.type.orEmpty()
+                t.startsWith("audio/") || t.startsWith("image/") ||
+                    ((t == "application/octet-stream" || t == "application/ogg") &&
+                        (declared.startsWith("audio/") || declared.startsWith("image/")))
+            }
     }
     return if (checked) uris.map { pickedFileFrom(it) } else emptyList()
 }

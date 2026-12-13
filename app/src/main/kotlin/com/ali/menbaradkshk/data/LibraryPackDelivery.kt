@@ -4,7 +4,6 @@ import android.content.Context
 import android.os.Build
 import android.util.Log
 import com.ali.menbaradkshk.BuildConfig
-import com.google.android.play.core.assetpacks.AssetPackManagerFactory
 import com.google.android.play.core.assetpacks.AssetPackStateUpdateListener
 import com.google.android.play.core.assetpacks.model.AssetPackStatus
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -150,7 +149,7 @@ object LibraryPackDelivery {
         if (!available(context) || foregroundOwner === owner) return
         if (foregroundOwner != null) background(context, checkNotNull(foregroundOwner))
         val app = context.applicationContext
-        val manager = runCatching { AssetPackManagerFactory.getInstance(app) }.getOrNull() ?: return
+        val manager = runCatching { PadExtractionGuard.manager(app) }.getOrNull() ?: return
         foregroundOwner = owner
         val updates = AssetPackStateUpdateListener { state ->
             if (foregroundOwner !== owner || state.name() !in packs) return@AssetPackStateUpdateListener
@@ -171,7 +170,7 @@ object LibraryPackDelivery {
         requests.invalidate()
         syncManualState()
         listener?.let {
-            runCatching { AssetPackManagerFactory.getInstance(context.applicationContext).unregisterListener(it) }
+            runCatching { PadExtractionGuard.manager(context.applicationContext).unregisterListener(it) }
         }
         listener = null
     }
@@ -219,7 +218,7 @@ object LibraryPackDelivery {
         syncManualState()
         // Play may finish a pack concurrently. This action never removes any pack.
         runCatching {
-            val updated = AssetPackManagerFactory.getInstance(app).cancel(if (packRemovalInProgress) AssetPackSeeder.PACKS else packs)
+            val updated = PadExtractionGuard.manager(app).cancel(if (packRemovalInProgress) AssetPackSeeder.PACKS else packs)
             _statuses.value = _statuses.value + updated.packStates().mapValues { it.value.status() }
         }.onFailure { Log.d("LibraryPackDelivery", "Play cancel unavailable", it) }
     }
@@ -261,7 +260,7 @@ object LibraryPackDelivery {
     private suspend fun query(context: Context): Map<String, Int> = withTimeoutOrNull(2_000L) {
         suspendCancellableCoroutine<Map<String, Int>?> { result ->
             runCatching {
-                AssetPackManagerFactory.getInstance(context.applicationContext).getPackStates(packs)
+                PadExtractionGuard.manager(context.applicationContext).getPackStates(packs)
                     .addOnSuccessListener { state ->
                         if (result.isActive) {
                             result.resume(state.packStates().mapValues { it.value.status() })
@@ -335,7 +334,7 @@ object LibraryPackDelivery {
         syncManualState()
         if (ticket == null) return
         val store = LocalStore.get(context)
-        val manager = runCatching { AssetPackManagerFactory.getInstance(context) }.getOrNull()
+        val manager = runCatching { PadExtractionGuard.manager(context) }.getOrNull()
         if (manager == null) {
             finishRequest(ticket)
             return

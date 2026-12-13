@@ -88,7 +88,7 @@ import java.util.Locale
 import com.ali.menbaradkshk.data.LibraryPackDelivery
 import com.ali.menbaradkshk.data.LibraryPackMode
 import com.ali.menbaradkshk.data.LibraryPackPolicy
-import com.google.android.play.core.assetpacks.AssetPackManagerFactory
+import com.ali.menbaradkshk.data.PadExtractionGuard
 import com.google.android.play.core.assetpacks.model.AssetPackStatus
 import com.ali.menbaradkshk.util.lessonsCountLabel
 
@@ -336,7 +336,7 @@ fun SettingsDrawerContent(vm: AppViewModel, requestNotifications: () -> Unit) {
                                         ) {
                                             libraryConfirmationOpen = true
                                             val launched = runCatching {
-                                                AssetPackManagerFactory.getInstance(context.applicationContext)
+                                                PadExtractionGuard.manager(context.applicationContext)
                                                     .showConfirmationDialog(libraryConfirmation)
                                             }.getOrDefault(false)
                                             if (!launched) {

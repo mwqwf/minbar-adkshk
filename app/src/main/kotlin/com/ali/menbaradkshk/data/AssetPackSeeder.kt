@@ -2,7 +2,6 @@ package com.ali.menbaradkshk.data
 
 import android.content.Context
 import android.util.Log
-import com.google.android.play.core.assetpacks.AssetPackManagerFactory
 import com.google.android.gms.tasks.Task
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -37,7 +36,7 @@ object AssetPackSeeder {
         path?.let(::File)?.takeIf { it.isAbsolute }?.let { File(it, "serving") }
 
     internal fun liveServingRoots(context: Context): List<File> = runCatching {
-        val manager = AssetPackManagerFactory.getInstance(context.applicationContext)
+        val manager = PadExtractionGuard.manager(context.applicationContext)
         PACKS.mapNotNull { pack ->
             runCatching { servingDirectory(manager.getPackLocation(pack)?.assetsPath()) }.getOrNull()
         }
@@ -76,7 +75,7 @@ object AssetPackSeeder {
             if (pack !in PACKS || expected.isEmpty()) return@withContext
             val store = LocalStore.get(context)
             val root = runCatching {
-                val manager = AssetPackManagerFactory.getInstance(context.applicationContext)
+                val manager = PadExtractionGuard.manager(context.applicationContext)
                 servingDirectory(manager.getPackLocation(pack)?.assetsPath())
             }.getOrNull() ?: return@withContext
             if (store.libraryPackMode() != LibraryPackMode.AUTOMATIC || store.downloadQueuePaused()) {
@@ -101,7 +100,7 @@ object AssetPackSeeder {
 
     /** حجم ما وصل من حزم المتجر على القرص (لعرضه في شاشة التنزيلات). */
     fun bundledBytes(context: Context): Long = runCatching {
-        val manager = AssetPackManagerFactory.getInstance(context.applicationContext)
+        val manager = PadExtractionGuard.manager(context.applicationContext)
         PACKS.sumOf { pack ->
             val dir = servingDirectory(manager.getPackLocation(pack)?.assetsPath())
             dir?.listFiles()?.sumOf { it.length() } ?: 0L
@@ -118,7 +117,7 @@ object AssetPackSeeder {
         // Revokes old probes and installs the persistent reseed block before asking Play.
         if (!LibraryPackDelivery.stopForPackRemoval(app)) return@withContext PACKS.toSet()
         try {
-            val manager = runCatching { AssetPackManagerFactory.getInstance(app) }.getOrNull()
+            val manager = runCatching { PadExtractionGuard.manager(app) }.getOrNull()
             if (!LibraryPackDelivery.isPlayInstalled(app) && !hasOutstandingPackRemoval() && manager != null && PACKS.all { pack ->
                     runCatching { manager.getPackLocation(pack) == null }.getOrDefault(false)
                 }) {

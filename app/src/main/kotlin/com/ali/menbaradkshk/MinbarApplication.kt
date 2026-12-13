@@ -68,6 +68,9 @@ class MinbarApplication : Application(), Configuration.Provider, SingletonImageL
         //   الخدمة من زرّ السمّاعة/الودجت بعد موت العمليّة وتتأخّر عن مهلة
         //   النظام. التسخين هنا يجعل إنشاءها لاحقاً مجرّد قراءة مرجعٍ جاهز.
         Thread({
+            // ⛔ أوّلاً: تعطيل خدمتَي استخراج Play على 14+ وقت التشغيل (انهيار
+            // MissingForegroundServiceTypeException في 45 و52 و56) — انظر PadExtractionGuard.
+            runCatching { com.ali.menbaradkshk.data.PadExtractionGuard.enforce(this) }
             runCatching { LocalStore.get(this) }
             runCatching { mediaCache(this) }
             runCatching { BackgroundScheduler.scheduleAll(this) }

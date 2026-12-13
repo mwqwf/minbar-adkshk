@@ -160,7 +160,15 @@ jobs:
       - name: حارس التوثيق (README يطابق مصدر الحقيقة — لا نسخةَ تُنشر ووصفُها متخلّف)
         run: python3 tools/sync_readme_version.py --check
       - name: الاختبارات (بوّابةٌ قبل أيّ بناء — النشر إلى الإنتاج لا يحتمل تسرّب خلل)
-        run: chmod +x gradlew && ./gradlew :app:testDebugUnitTest --no-daemon
+        run: |
+          chmod +x gradlew
+          if ! ./gradlew :app:testDebugUnitTest --no-daemon; then
+            # كما في pr-check: إذا تعذّر جلب منصة أندرويد للاختبارات (MavenArtifactFetcher)،
+            # أعد الفحوص نفسها من مرآة Maven Central. أيّ فشل آخر يوقف النشر.
+            grep -q 'MavenArtifactFetcher' app/build/test-results/testDebugUnitTest/TEST-*.xml || exit 1
+            JAVA_TOOL_OPTIONS="-Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2" \
+              ./gradlew :app:testDebugUnitTest --no-daemon
+          fi
       - name: تجميد الكتالوج وتخطيط حزم الصوت الثلاث
         run: |
           python3 tools/assetpack/test_plan.py

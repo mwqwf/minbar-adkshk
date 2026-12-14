@@ -42,8 +42,9 @@ jobs:
       - name: تثبيت ffmpeg
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
       - name: تثبيت faster-whisper
-        run: pip install --quiet faster-whisper==1.2.1 requests
+        run: pip install --quiet faster-whisper==1.2.1 requests torch==2.5.1 torchaudio==2.5.1 --extra-index-url https://download.pytorch.org/whl/cpu
       - name: التفريغ
         env:
           WHISPER_MODEL: ${{ vars.WHISPER_MODEL || 'Systran/faster-whisper-large-v3' }}
-        run: python3 tools/transcribe/run.py ops/transcribe/jobs.json ${{ matrix.g }}
+        run: |
+          if grep -q '"verses"' ops/transcribe/jobs.json; then python3 tools/transcribe/spot.py ops/transcribe/jobs.json ${{ matrix.g }}; else python3 tools/transcribe/run.py ops/transcribe/jobs.json ${{ matrix.g }}; fi

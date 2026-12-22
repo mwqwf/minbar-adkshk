@@ -578,6 +578,57 @@ class PlaybackService : MediaSessionService() {
         positionSnapshot()?.let(::applySnapshot)
     }
 
+    private var placeholderJob: Job? = null
+
+    /**
+     * ⛔ زرّ السمّاعة على أندرويد 14–15 (Play Vitals، 57):
+     * `MediaButtonReceiver` يبدأ الخدمة بـ`startForegroundService`، فإن لم يكن
+     * للاستئناف شيء (لا درس سابق) لم تنشر Media3 إشعاراً ولا `startForeground`،
+     * فانتهت المهلة بـ`ForegroundServiceDidNotStartInTimeException`.
+     * الحلّ: إشعارٌ مؤقّت فوريّ من نوع mediaPlayback يُستبدَل بإشعار Media3 (المعرّف
+     * نفسه) إن بدأ تشغيل، وإلا أُزيل وأُوقفت الخدمة بعد مهلة قصيرة.
+     */
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == Intent.ACTION_MEDIA_BUTTON) startPlaceholderForeground()
+        return super.onStartCommand(intent, flags, startId)
+    }
+
+    private fun startPlaceholderForeground() {
+        runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                val manager = getSystemService(android.app.NotificationManager::class.java)
+                manager.createNotificationChannel(
+                    android.app.NotificationChannel(
+                        PLACEHOLDER_CHANNEL,
+                        getString(com.ali.menbaradkshk.R.string.playback_channel_name),
+                        android.app.NotificationManager.IMPORTANCE_LOW,
+                    ),
+                )
+            }
+            val notification = androidx.core.app.NotificationCompat.Builder(this, PLACEHOLDER_CHANNEL)
+                .setSmallIcon(com.ali.menbaradkshk.R.drawable.ic_stat_minbar)
+                .setContentTitle(getString(com.ali.menbaradkshk.R.string.playback_channel_name))
+                .setOngoing(true)
+                .setSilent(true)
+                .build()
+            androidx.core.app.ServiceCompat.startForeground(
+                this, PLACEHOLDER_NOTIFICATION_ID, notification,
+                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+            )
+            placeholderJob?.cancel()
+            placeholderJob = scope.launch {
+                delay(PLACEHOLDER_GRACE_MS)
+                // لا شيء يُستأنف ولا يعمل: أزل الإشعار المؤقّت وأوقف الخدمة.
+                if (::player.isInitialized && player.mediaItemCount == 0) {
+                    androidx.core.app.ServiceCompat.stopForeground(
+                        this@PlaybackService, androidx.core.app.ServiceCompat.STOP_FOREGROUND_REMOVE,
+                    )
+                    stopSelf()
+                }
+            }
+        }.onFailure { android.util.Log.w("PlaybackService", "placeholder foreground failed", it) }
+    }
+
     override fun onTaskRemoved(rootIntent: Intent?) {
         persistPosition()
         super.onTaskRemoved(rootIntent)
@@ -619,6 +670,11 @@ class PlaybackService : MediaSessionService() {
 
         /** هل هذا المعرّف درساً حقيقياً (لا آية مصحف)؟ */
         fun isLesson(mediaId: String): Boolean = !mediaId.startsWith(QURAN_ID_PREFIX)
+
+        /// معرّف إشعار Media3 الافتراضي نفسه (1001) كي يحلّ محلّ المؤقّت.
+        private const val PLACEHOLDER_NOTIFICATION_ID = 1001
+        private const val PLACEHOLDER_CHANNEL = "minbar_playback_start"
+        private const val PLACEHOLDER_GRACE_MS = 8_000L
 
         private const val TRACK_INTERVAL_MS = 5_000L
         /// دورة فحص مؤقّت النوم حين لا يكون قريباً؛ عند اقترابه ننام مدّته بالضبط.

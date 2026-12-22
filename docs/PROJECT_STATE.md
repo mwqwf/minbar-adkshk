@@ -31,6 +31,7 @@
 - رفع 53 إلى Play: تشغيل `bundle-with-assets` بـ`track=internal` ثم `production` من المالك (جلسات كلود لا تشغّل سير العمل).
 
 ## السجلّ (الأحدث أولاً، سطر لكل تغيير)
+- 2026-12-22 — إصلاح انهيار `ForegroundServiceDidNotStartInTimeException` عند زرّ السمّاعة على أندرويد 14–15 (Vitals 57): `PlaybackService.onStartCommand` يضع إشعاراً مؤقتاً من نوع mediaPlayback فور وصول `MEDIA_BUTTON` ويزيله ويوقف الخدمة بعد 8 ثوانٍ إن لم يُستأنف شيء. بلا رفع `versionCode`. ملاحظة: انهيار PAD لا يظهر في 57 (حارس `PadExtractionGuard`)، وما دونها يحصل على الشارة/التذكير عبر `minSupportedVersionCode` في `/v1/config/android`.
 - 2026-12-13 — `bundle-with-assets`: نُقل إلى خطوة الاختبارات بديلُ مرآة Maven Central الموجود في `pr-check`، بعدما فشل بناء 57 مرّتين عند جلب منصة Robolectric (`MavenArtifactFetcher`، 39–40 فئة). الدمج بوسم `[verify-bundle]` يعيد بناء 57.
 - 2026-12-13 — 57/2.10.15: نشر حارس `PadExtractionGuard` بأمر المالك («انشره»). رُفع الرقم ويُنشر بالدمج.
 - 2026-12-13 — حارس وقت التشغيل لانهيار `MissingForegroundServiceTypeException` (96.8٪ من أعطال الـ28 يوماً، 2.86٪؛ حدثٌ في 56 على أندرويد 16 رغم تعطيل البيان): `PadExtractionGuard` يفرض تعطيل `AssetPackExtractionService` و`ExtractionForegroundService` بـ`setComponentEnabledSetting` على 14+ عند الإقلاع وبعد كل إنشاء لمدير الحزم، لأنّ حالة التفعيل وقت التشغيل تعلو البيان وتبقى بعد التحديث. اختبار `PadExtractionGuardTest`. بلا رفع `versionCode` (لا نشر).

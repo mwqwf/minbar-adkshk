@@ -1,0 +1,64 @@
+# 🚀 نشر خادم minbar-api من المستودع العامّ — بديل deploy.yml في minbar-cloud الموقوف بقفل الفوترة.
+# الشيفرة تبقى في المستودع الخاصّ وتُقرأ بمفتاح قراءة فقط، ولا تُنشر هنا.
+# 🔐 الأسرار في بيئة `cloudflare` المقيّدة بفرع main. يدويّ وحده: لا نشر للخادم إلا بأمر المالك.
+# ⛔ لا وضع استعلام هنا: سجلّات المستودع العامّ مكشوفة، وD1 فيها بيانات المستخدمين.
+# ⛔ ولا `pull_request_target` ولا `issue_comment` أبداً.
+name: cloud-deploy
+on:
+  workflow_dispatch:
+    inputs:
+      what:
+        description: "worker (نشر الخادم) · schema (مخطّطات D1)"
+        default: "worker"
+permissions:
+  contents: read
+concurrency:
+  group: minbar-api-deploy
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: cloudflare
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    defaults:
+      run:
+        working-directory: cloud
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: mwqwf/minbar-cloud
+          token: ${{ secrets.MINBAR_CLOUD_READ }}
+          path: cloud
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: تحقّق من الأسرار
+        run: |
+          [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || { echo "⛔ أسرار بيئة cloudflare ناقصة"; exit 1; }
+      - name: فحص الحزم قبل النشر (لا يُنشر ما لا يُبنى)
+        run: npx --yes wrangler@4.137.0 deploy --dry-run --outdir /tmp/wr > /dev/null
+      - name: اختبارات خصوصية المجتمع والموجّه قبل النشر
+        run: npm test
+      - name: نشر الخادم
+        if: inputs.what == 'worker'
+        run: npx --yes wrangler@4.137.0 deploy
+      - name: تطبيق المخطّطات على D1
+        if: inputs.what == 'schema'
+        run: |
+          for f in schema.sql schema_adminx.sql schema_community.sql schema_sessions.sql; do
+            [ -f "$f" ] || continue
+            echo "== $f"
+            npx --yes wrangler@4.137.0 d1 execute minbar --remote --yes --file="$f" > /dev/null
+          done
+      - name: برهان الحياة (يُقرأ الأثر لا يُفترض)
+        run: |
+          sleep 5
+          curl -fsS -A "Mozilla/5.0 minbar-ci" https://minbar-api.mushafak.workers.dev/v1/probe | head -c 200
+          echo
+          ready=$(curl -fsS -A "Mozilla/5.0 minbar-ci" https://minbar-api.mushafak.workers.dev/v1/auth/google-ready)
+          python3 -c "import json,sys; d=json.loads(sys.argv[1]); assert d.get('ready') is True, 'google-ready false'" "$ready"
+          echo "✓ الخادم حيّ"

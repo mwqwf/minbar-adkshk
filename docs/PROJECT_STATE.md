@@ -31,6 +31,7 @@
 - رفع 53 إلى Play: تشغيل `bundle-with-assets` بـ`track=internal` ثم `production` من المالك (جلسات كلود لا تشغّل سير العمل).
 
 ## السجلّ (الأحدث أولاً، سطر لكل تغيير)
+- 2026-12-23: رفع «أدنى إصدار مدعوم» إلى 58 في app_config/android عبر `cloud-db-fix` (أمر المالك)، ووسّع حارسه لهذه العبارة وحدها.
 - 2026-12-23: نقل تصحيح D1 (`cloud-db-fix`، بالدمج عند تغيّر `ops/cloud/fix.sql`) ونشر الخادم (`cloud-deploy`، يدويّ) إلى هذا المستودع العامّ ببيئة `cloudflare` المقيّدة بـmain، لأنّ تشغيل minbar-cloud الخاصّ موقوف بقفل الفوترة. أوّل تصحيح: عنوانا الدرسين ١٢ و١٥ من لامية الأفعال.
 - 2026-12-22: تجهيز الإصدار 58 / 2.10.16 (طلب سحب مسودة، لا يُدمج إلا بأمر المالك لأنّ دمجه ينشر): إصلاح انهيار زرّ السمّاعة (ForegroundServiceDidNotStartInTime) واتّساق فهرس التنزيلات مع بياناته الوصفية.
 - 2026-12-22 — إصلاح انهيار `ForegroundServiceDidNotStartInTimeException` عند زرّ السمّاعة على أندرويد 14–15 (Vitals 57): `PlaybackService.onStartCommand` يضع إشعاراً مؤقتاً من نوع mediaPlayback فور وصول `MEDIA_BUTTON` ويزيله ويوقف الخدمة بعد 8 ثوانٍ إن لم يُستأنف شيء. بلا رفع `versionCode`. ملاحظة: انهيار PAD لا يظهر في 57 (حارس `PadExtractionGuard`)، وما دونها يحصل على الشارة/التذكير عبر `minSupportedVersionCode` في `/v1/config/android`.

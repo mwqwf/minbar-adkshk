@@ -15,20 +15,23 @@
 | المجلد | الملفات |
 |---|---|
 | `.agents/` | 26 |
-| `.github/` | 9 |
+| `.github/` | 11 |
 | `app/` | 343 |
 | `core_pack/` | 2 |
 | `docs/` | 7 |
 | `gradle/` | 2 |
 | `moderator/` | 91 |
 | `more_pack/` | 2 |
+| `ops/` | 1 |
 | `rest_pack/` | 2 |
 | `tools/` | 25 |
 
-## سير العمل (7)
+## سير العمل (9)
 | الملف | الاسم | المحفّزات | الجدول (cron UTC) | المشغّل |
 |---|---|---|---|---|
 | `bundle-with-assets.yml` | bundle-with-assets | push, workflow_dispatch | — | ubuntu |
+| `cloud-db-fix.yml` | cloud-db-fix | push, workflow_dispatch | — | ubuntu |
+| `cloud-deploy.yml` | cloud-deploy | workflow_dispatch | — | ubuntu |
 | `emulator-check.yml` | emulator-check | pull_request, workflow_dispatch | — | ubuntu |
 | `play-status.yml` | play-status | schedule, workflow_dispatch | 17 3 * * * | ubuntu |
 | `play-vitals.yml` | play-vitals | push, schedule, workflow_dispatch | 47 3 * * * | ubuntu |

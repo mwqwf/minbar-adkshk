@@ -15,21 +15,22 @@
 | المجلد | الملفات |
 |---|---|
 | `.agents/` | 26 |
-| `.github/` | 11 |
+| `.github/` | 12 |
 | `app/` | 343 |
 | `core_pack/` | 2 |
 | `docs/` | 7 |
 | `gradle/` | 2 |
 | `moderator/` | 91 |
 | `more_pack/` | 2 |
-| `ops/` | 1 |
+| `ops/` | 2 |
 | `rest_pack/` | 2 |
 | `tools/` | 25 |
 
-## سير العمل (9)
+## سير العمل (10)
 | الملف | الاسم | المحفّزات | الجدول (cron UTC) | المشغّل |
 |---|---|---|---|---|
 | `bundle-with-assets.yml` | bundle-with-assets | push, workflow_dispatch | — | ubuntu |
+| `cloud-catalog-read.yml` | cloud-catalog-read | push, workflow_dispatch | — | ubuntu |
 | `cloud-db-fix.yml` | cloud-db-fix | push, workflow_dispatch | — | ubuntu |
 | `cloud-deploy.yml` | cloud-deploy | workflow_dispatch | — | ubuntu |
 | `emulator-check.yml` | emulator-check | pull_request, workflow_dispatch | — | ubuntu |

@@ -1,7 +1,7 @@
 # 🛠️ تصحيح محتوى D1 (عناوين الدروس ونصوصها) من المستودع العامّ — بديل ops-fix في minbar-cloud الموقوف بقفل الفوترة.
 # يُكتب التصحيح في `ops/cloud/fix.sql` ويُدمج في main فيُنفَّذ آلياً (أو يُشغَّل يدوياً).
 # 🔐 الأسرار في بيئة `cloudflare` المقيّدة بفرع main وحده، فلا يبلغها فرعٌ آخر ولا طلبُ سحب.
-# 🔐 حارس ضيّق: UPDATE على lessons/transcripts بشرط معرّف، بلا حذف ولا مخطّط. ولا يُطبع في السجلّ العامّ
+# 🔐 حارس ضيّق: UPDATE على lessons/transcripts بشرط معرّف، أو رفع أدنى إصدار مدعوم في app_config/android، بلا حذف ولا مخطّط. ولا يُطبع في السجلّ العامّ
 #    إلا معرّف الدرس وعنوانه لما مسّه التصحيح.
 # ⛔ ولا `pull_request_target` ولا `issue_comment` أبداً.
 name: cloud-db-fix
@@ -48,7 +48,12 @@ jobs:
           if not stmts:
               sys.exit('⛔ لا عبارات')
           ids = []
+          cfg = 0
           for s in stmts:
+              # إعداد التحديث وحده: رفع أدنى إصدار مدعوم في app_config/android (أمر المالك 2026-12-23)
+              if re.fullmatch(r"UPDATE app_config SET json=json_set\(json, '\$\.minSupportedVersionCode', \d{1,4}\), updated_at_ms=CAST\(strftime\('%s','now'\) AS INTEGER\)\*1000 WHERE key='android'", s):
+                  cfg += 1
+                  continue
               if not re.match(r'^UPDATE (lessons|transcripts) SET ', s):
                   sys.exit('⛔ عبارةٌ ليست UPDATE على lessons/transcripts')
               if re.search(r'(?i)\b(insert|delete|drop|alter|create|pragma|attach|detach|vacuum|replace|truncate|select)\b', re.sub(r"'(?:[^']|'')*'", "''", s)):
@@ -57,7 +62,8 @@ jobs:
               if not m:
                   sys.exit('⛔ تحديثٌ بلا شرط معرّف')
               ids.append(m.group(1))
-          open('/tmp/ids.txt', 'w').write(','.join("'%s'" % i for i in sorted(set(ids))))
+          open('/tmp/ids.txt', 'w').write(','.join("'%s'" % i for i in sorted(set(ids))) or "''")
+          open('/tmp/cfg.txt', 'w').write(str(cfg))
           print('✓ عبارات سليمة:', len(stmts))
           PY
       - name: التنفيذ على D1
@@ -72,3 +78,7 @@ jobs:
             const rows = JSON.parse(t.slice(t.indexOf("[")))[0].results;
             for (const r of rows) console.log(r.id, "|", r.title);
           '
+          if [ "$(cat /tmp/cfg.txt)" != "0" ]; then
+            npx --yes wrangler@4.137.0 d1 execute minbar --remote --json --command "SELECT json_extract(json,'$.minSupportedVersionCode') AS minv, json_extract(json,'$.latestVersionCode') AS latest FROM app_config WHERE key='android'" > /tmp/c.json
+            node -e 'const t=require("fs").readFileSync("/tmp/c.json","utf8");const r=JSON.parse(t.slice(t.indexOf("[")))[0].results[0];console.log("minSupportedVersionCode =",r.minv,"· latestVersionCode =",r.latest)'
+          fi

@@ -80,11 +80,14 @@ jobs:
       - name: برهان القراءة بعد التنفيذ (معرّف الدرس وعنوانه فقط)
         working-directory: cloud
         run: |
-          npx --yes wrangler@4.137.0 d1 execute minbar --remote --json --command "SELECT l.id, l.title, length(t.text) AS n FROM lessons l LEFT JOIN transcripts t ON t.lesson_id=l.id WHERE l.id IN ($(cat /tmp/ids.txt))" > /tmp/v.json
+          npx --yes wrangler@4.137.0 d1 execute minbar --remote --json --command "SELECT l.id, l.title, l.created_at_ms AS ca, t.text AS x, length(json_extract(t.extra_json,'$.textBefore20261224')) AS b, json_extract(l.extra_json,'$.before20261224') AS lb FROM lessons l LEFT JOIN transcripts t ON t.lesson_id=l.id WHERE l.id IN ($(cat /tmp/ids.txt))" > /tmp/v.json
+          # النصّ لا يُطبع: طوله وبصمته (sha256) فقط، لتُقابَل بالنصّ المُعدّ حرفاً حرفاً دون نشره في السجلّ العامّ.
           node -e '
             const t = require("fs").readFileSync("/tmp/v.json", "utf8");
             const rows = JSON.parse(t.slice(t.indexOf("[")))[0].results;
-            for (const r of rows) console.log(r.id, "|", r.title, "| طول النص:", r.n ?? 0);
+            const h = (s) => require("crypto").createHash("sha256").update(s, "utf8").digest("hex").slice(0, 16);
+            for (const r of rows) console.log(r.id, "|", r.title, "| طول النص:", (r.x ?? "").length, "| بصمة:", r.x ? h(r.x) : "-",
+              r.b ? "| نسخة النصّ السابق محفوظة: " + r.b : "", r.lb ? "| القيم السابقة محفوظة · ترتيب الإنشاء: " + r.ca : "");
           '
           if [ "$(cat /tmp/cfg.txt)" != "0" ]; then
             npx --yes wrangler@4.137.0 d1 execute minbar --remote --json --command "SELECT json_extract(json,'$.minSupportedVersionCode') AS minv, json_extract(json,'$.latestVersionCode') AS latest FROM app_config WHERE key='android'" > /tmp/c.json
